@@ -1,0 +1,85 @@
+"""Pydantic request/response models for the HTTP API (shown in the OpenAPI docs)."""
+
+from datetime import datetime
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from pytodo.domain.todo import DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, Todo
+
+# Whitespace is stripped before the length check, so the limits apply to the trimmed title.
+Title = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=TITLE_MAX_LENGTH),
+]
+Description = Annotated[str, StringConstraints(max_length=DESCRIPTION_MAX_LENGTH)]
+
+
+class TodoCreate(BaseModel):
+    """Body for creating a todo."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: Title = Field(description="Required; surrounding whitespace is trimmed.", examples=["Buy milk"])
+    description: Description | None = Field(
+        default=None, description="Optional details.", examples=["2 litres, semi-skimmed"]
+    )
+
+
+class TodoUpdate(BaseModel):
+    """Body for a partial update; omitted fields are unchanged."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Defaults are None only to mark "omitted"; an explicit null is rejected by the types.
+    title: Title = Field(
+        default=None, description="New title; surrounding whitespace is trimmed.", examples=["Buy oat milk"]  # type: ignore[assignment]
+    )
+    description: Description | None = Field(
+        default=None, description="New description, or null to clear it."
+    )
+    completed: bool = Field(
+        default=None, description="New completion status.", examples=[True]  # type: ignore[assignment]
+    )
+
+
+class TodoResponse(BaseModel):
+    """A todo as returned by the API."""
+
+    id: int = Field(description="Unique identifier.", examples=[1])
+    title: str = Field(description="Short summary of the todo.", examples=["Buy milk"])
+    description: str | None = Field(description="Optional details.", examples=["2 litres, semi-skimmed"])
+    completed: bool = Field(description="Whether the todo is done.", examples=[False])
+    created_at: datetime = Field(
+        description="Creation time in Asia/Jakarta time (UTC+07:00).",
+        examples=["2026-12-06T16:30:00+07:00"],
+    )
+    updated_at: datetime = Field(
+        description="Last update time in Asia/Jakarta time (UTC+07:00).",
+        examples=["2026-12-06T16:30:00+07:00"],
+    )
+
+    @classmethod
+    def from_domain(cls, todo: Todo) -> "TodoResponse":
+        """Build the response model from a domain ``Todo``."""
+        return cls.model_validate(todo, from_attributes=True)
+
+
+class ErrorResponse(BaseModel):
+    """Error body for 404 responses."""
+
+    detail: str = Field(description="Human-readable error message.", examples=["Todo 42 not found"])
+
+
+class ValidationErrorItem(BaseModel):
+    """One invalid field in a 422 response."""
+
+    loc: list[str | int] = Field(description='Path to the invalid field, e.g. ["body", "title"].')
+    msg: str = Field(description="What is wrong.")
+    type: str = Field(description="Machine-readable error type.")
+
+
+class ValidationErrorResponse(BaseModel):
+    """Error body for 422 responses."""
+
+    detail: list[ValidationErrorItem]
