@@ -58,7 +58,14 @@ class SqlAlchemyTodoRepository:
         self._session = session
 
     def add(self, todo: Todo) -> Todo:
-        """Store a new todo and return it with its assigned id."""
+        """Store a new todo.
+
+        Args:
+            todo: Todo whose ``id`` is ``None``.
+
+        Returns:
+            The stored todo with its assigned ``id``.
+        """
         record = TodoRecord(
             title=todo.title,
             description=todo.description,
@@ -71,17 +78,38 @@ class SqlAlchemyTodoRepository:
         return _to_domain(record)
 
     def get(self, todo_id: int) -> Todo | None:
-        """Return the todo with this id, or ``None``."""
+        """Look up one todo.
+
+        Args:
+            todo_id: Identifier to look up.
+
+        Returns:
+            The todo, or ``None`` if it does not exist.
+        """
         record = self._session.get(TodoRecord, todo_id)
         return _to_domain(record) if record else None
 
     def list(self) -> list[Todo]:
-        """Return all todos, newest first."""
+        """List every todo.
+
+        Returns:
+            All todos, newest first (``created_at`` then ``id`` descending).
+        """
         stmt = select(TodoRecord).order_by(TodoRecord.created_at.desc(), TodoRecord.id.desc())
         return [_to_domain(r) for r in self._session.scalars(stmt)]
 
     def update(self, todo: Todo) -> Todo:
-        """Persist an already-stored todo's mutable fields and return it."""
+        """Persist an already-stored todo's mutable fields.
+
+        Args:
+            todo: Stored todo (``id`` set) carrying the new values.
+
+        Returns:
+            The todo as now stored.
+
+        Raises:
+            LookupError: If no row with this ``id`` exists.
+        """
         record = self._session.get(TodoRecord, todo.id)
         if record is None:
             raise LookupError(f"todo {todo.id} is not stored")
@@ -93,7 +121,14 @@ class SqlAlchemyTodoRepository:
         return _to_domain(record)
 
     def delete(self, todo_id: int) -> bool:
-        """Remove a todo; return whether it existed."""
+        """Remove a todo.
+
+        Args:
+            todo_id: Identifier to remove.
+
+        Returns:
+            ``True`` if it existed and was removed, ``False`` otherwise.
+        """
         record = self._session.get(TodoRecord, todo_id)
         if record is None:
             return False

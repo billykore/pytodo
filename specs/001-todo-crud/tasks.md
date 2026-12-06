@@ -181,3 +181,13 @@ Task: "Integration tests for POST/GET /todos in tests/integration/test_todos_api
 - Tests for shared files (`test_todo_service.py`, `test_todos_api.py`) are appended story by story; do not run T018/T023 in parallel with T013 edits to the same file.
 - Commit after each task or logical group.
 - Timestamps: store naive UTC, return Asia/Jakarta (`+07:00`) everywhere (FR-012).
+
+---
+
+## Phase 7: Convergence
+
+**Purpose**: Remaining gaps found by `/speckit-converge` between the implementation and the spec, plan, and constitution.
+
+- [X] T032 CRITICAL: Add field-level `examples` to every Pydantic field exposed in OpenAPI that lacks one (`TodoUpdate.description`, `ValidationErrorItem.loc/msg/type`, `ValidationErrorResponse.detail`) in src/pytodo/adapters/http/schemas.py, and extend tests/integration/test_openapi.py to assert every property of every component schema has both `description` and `examples` per Constitution III (partial)
+- [X] T033 CRITICAL: Complete docstrings with Args, Returns, and Raises sections wherever applicable for all public functions and methods in src/pytodo/ (including `TodoService`, `Todo.update`, `TodoRepository` and its SQLAlchemy implementation, route handlers, `create_app`) per Constitution II (partial)
+- [X] T034 [P] Add request-body examples for `POST /todos` and `PATCH /todos/{todo_id}` matching contracts/openapi.yaml (e.g. via `Body(openapi_examples=...)` in src/pytodo/adapters/http/routes.py) and assert them in tests/integration/test_openapi.py per contracts/openapi.yaml (partial)

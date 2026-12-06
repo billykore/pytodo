@@ -126,6 +126,11 @@ class Todo:
         ``updated_at`` is refreshed only if a value actually changes. All fields are
         validated before any is applied, so a failed update changes nothing.
 
+        Args:
+            title: New title (trimmed), or ``UNSET`` to keep it.
+            description: New description, ``None`` to clear it, or ``UNSET`` to keep it.
+            completed: New completion status, or ``UNSET`` to keep it.
+
         Raises:
             TodoValidationError: If a provided title or description breaks a rule.
         """

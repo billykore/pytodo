@@ -40,7 +40,9 @@ class TodoUpdate(BaseModel):
         examples=["Buy oat milk"],  # type: ignore[assignment]
     )
     description: Description | None = Field(
-        default=None, description="New description, or null to clear it."
+        default=None,
+        description="New description, or null to clear it.",
+        examples=["Semi-skimmed, 2 litres"],
     )
     completed: bool = Field(
         default=None,
@@ -82,12 +84,28 @@ class ErrorResponse(BaseModel):
 class ValidationErrorItem(BaseModel):
     """One invalid field in a 422 response."""
 
-    loc: list[str | int] = Field(description='Path to the invalid field, e.g. ["body", "title"].')
-    msg: str = Field(description="What is wrong.")
-    type: str = Field(description="Machine-readable error type.")
+    loc: list[str | int] = Field(
+        description='Path to the invalid field, e.g. ["body", "title"].',
+        examples=[["body", "title"]],
+    )
+    msg: str = Field(
+        description="What is wrong.", examples=["String should have at least 1 character"]
+    )
+    type: str = Field(description="Machine-readable error type.", examples=["string_too_short"])
 
 
 class ValidationErrorResponse(BaseModel):
     """Error body for 422 responses."""
 
-    detail: list[ValidationErrorItem]
+    detail: list[ValidationErrorItem] = Field(
+        description="One item per invalid field.",
+        examples=[
+            [
+                {
+                    "loc": ["body", "title"],
+                    "msg": "String should have at least 1 character",
+                    "type": "string_too_short",
+                }
+            ]
+        ],
+    )

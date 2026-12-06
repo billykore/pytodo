@@ -35,12 +35,23 @@ def create_app(database_url: str | None = None) -> FastAPI:
     session_factory = sessionmaker(engine, expire_on_commit=False)
 
     def get_session() -> Iterator[Session]:
-        """Provide one session per request and close it afterwards."""
+        """Provide one session per request and close it afterwards.
+
+        Yields:
+            An open SQLAlchemy session.
+        """
         with session_factory() as session:
             yield session
 
     def build_service(session: Session = Depends(get_session)) -> TodoService:
-        """Wire the service to the SQLAlchemy repository."""
+        """Wire the service to the SQLAlchemy repository.
+
+        Args:
+            session: Per-request session.
+
+        Returns:
+            A service backed by the SQLite repository.
+        """
         return TodoService(SqlAlchemyTodoRepository(session))
 
     app = FastAPI(
@@ -57,12 +68,28 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     @app.exception_handler(TodoNotFoundError)
     def not_found(_: Request, exc: TodoNotFoundError) -> JSONResponse:
-        """Map a missing todo to 404."""
+        """Map a missing todo to 404.
+
+        Args:
+            _: The request (unused).
+            exc: The raised error.
+
+        Returns:
+            A 404 response with ``{"detail": "Todo <id> not found"}``.
+        """
         return JSONResponse({"detail": str(exc)}, status_code=404)
 
     @app.exception_handler(TodoValidationError)
     def invalid(_: Request, exc: TodoValidationError) -> JSONResponse:
-        """Map a domain rule violation to 422 in FastAPI's validation-error shape."""
+        """Map a domain rule violation to 422 in FastAPI's validation-error shape.
+
+        Args:
+            _: The request (unused).
+            exc: The raised error.
+
+        Returns:
+            A 422 response listing the offending field.
+        """
         item = {"loc": ["body", exc.field], "msg": exc.message, "type": "value_error"}
         return JSONResponse({"detail": [item]}, status_code=422)
 

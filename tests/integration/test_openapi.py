@@ -38,3 +38,16 @@ def test_title_constraints_and_examples(spec):
     title = spec["components"]["schemas"]["TodoCreate"]["properties"]["title"]
     assert (title["minLength"], title["maxLength"]) == (1, 200)
     assert title["examples"] and title["description"]
+
+
+def test_every_schema_field_has_description_and_example(spec):
+    for name, schema in spec["components"]["schemas"].items():
+        for field, prop in schema.get("properties", {}).items():
+            assert prop.get("description"), f"{name}.{field} lacks a description"
+            assert prop.get("examples") or "example" in prop, f"{name}.{field} lacks examples"
+
+
+@pytest.mark.parametrize(("path", "method"), [("/todos", "post"), ("/todos/{todo_id}", "patch")])
+def test_request_bodies_have_examples(spec, path, method):
+    body = spec["paths"][path][method]["requestBody"]["content"]["application/json"]
+    assert body["examples"]

@@ -19,17 +19,34 @@ class TodoService:
     def create(self, title: str, description: str | None = None) -> Todo:
         """Create and store a todo.
 
+        Args:
+            title: Raw title; it is trimmed.
+            description: Optional description.
+
+        Returns:
+            The stored todo, with its assigned ``id``.
+
         Raises:
             TodoValidationError: If the title or description is invalid.
         """
         return self._repository.add(Todo.create(title, description))
 
     def list(self) -> list[Todo]:
-        """Return all todos, newest first."""
+        """List all todos.
+
+        Returns:
+            Every todo, newest first; empty if there are none.
+        """
         return self._repository.list()
 
     def get(self, todo_id: int) -> Todo:
         """Return one todo.
+
+        Args:
+            todo_id: Identifier of the todo.
+
+        Returns:
+            The todo.
 
         Raises:
             TodoNotFoundError: If it does not exist.
@@ -49,6 +66,15 @@ class TodoService:
     ) -> Todo:
         """Partially update a todo; omitted fields are unchanged.
 
+        Args:
+            todo_id: Identifier of the todo.
+            title: New title, or ``UNSET`` to keep it.
+            description: New description, ``None`` to clear it, or ``UNSET`` to keep it.
+            completed: New completion status, or ``UNSET`` to keep it.
+
+        Returns:
+            The todo as now stored.
+
         Raises:
             TodoNotFoundError: If it does not exist.
             TodoValidationError: If a provided field is invalid (nothing is stored).
@@ -59,6 +85,9 @@ class TodoService:
 
     def delete(self, todo_id: int) -> None:
         """Permanently delete a todo.
+
+        Args:
+            todo_id: Identifier of the todo.
 
         Raises:
             TodoNotFoundError: If it does not exist.
