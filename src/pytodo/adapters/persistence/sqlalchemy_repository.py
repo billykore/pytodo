@@ -77,9 +77,7 @@ class SqlAlchemyTodoRepository:
 
     def list(self) -> list[Todo]:
         """Return all todos, newest first."""
-        stmt = select(TodoRecord).order_by(
-            TodoRecord.created_at.desc(), TodoRecord.id.desc()
-        )
+        stmt = select(TodoRecord).order_by(TodoRecord.created_at.desc(), TodoRecord.id.desc())
         return [_to_domain(r) for r in self._session.scalars(stmt)]
 
     def update(self, todo: Todo) -> Todo:

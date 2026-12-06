@@ -28,7 +28,9 @@ def test_operation_documented(spec, path, method):
 
 
 def test_422_uses_contract_schema(spec):
-    schema = spec["paths"]["/todos"]["post"]["responses"]["422"]["content"]["application/json"]["schema"]
+    schema = spec["paths"]["/todos"]["post"]["responses"]["422"]["content"]["application/json"][
+        "schema"
+    ]
     assert schema["$ref"].endswith("ValidationErrorResponse")
 
 

@@ -5,8 +5,8 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from pytodo.app import create_app
 from pytodo.adapters.persistence.sqlalchemy_repository import SqlAlchemyTodoRepository
+from pytodo.app import create_app
 from pytodo.domain.todo import Todo
 
 
@@ -27,6 +27,7 @@ def make(client, title="Buy milk", **extra):
 
 # --- US1: create / list / get ---------------------------------------------------------
 
+
 def test_list_empty(client):
     r = client.get("/todos")
     assert r.status_code == 200 and r.json() == []
@@ -45,7 +46,8 @@ def test_create_returns_todo_with_jakarta_time(client):
 
 
 def test_list_newest_first(client):
-    make(client, "a"); make(client, "b")
+    make(client, "a")
+    make(client, "b")
     assert [t["title"] for t in client.get("/todos").json()] == ["b", "a"]
 
 
@@ -115,6 +117,7 @@ def test_list_of_1000_is_fast(db_url):
 
 # --- US2: update ----------------------------------------------------------------------
 
+
 def test_patch_toggle_completed_both_ways(client):
     make(client)
     assert client.patch("/todos/1", json={"completed": True}).json()["completed"] is True
@@ -146,7 +149,9 @@ def test_patch_404(client):
     assert r.status_code == 404 and r.json() == {"detail": "Todo 999 not found"}
 
 
-@pytest.mark.parametrize("body", [{"title": ""}, {"title": "  "}, {"title": None}, {"completed": None}, {"bogus": 1}])
+@pytest.mark.parametrize(
+    "body", [{"title": ""}, {"title": "  "}, {"title": None}, {"completed": None}, {"bogus": 1}]
+)
 def test_patch_invalid_422_and_unchanged(client, body):
     make(client)
     assert client.patch("/todos/1", json=body).status_code == 422
@@ -155,8 +160,10 @@ def test_patch_invalid_422_and_unchanged(client, body):
 
 # --- US3: delete ----------------------------------------------------------------------
 
+
 def test_delete_then_404(client):
-    make(client, "a"); make(client, "b")
+    make(client, "a")
+    make(client, "b")
     assert client.delete("/todos/1").status_code == 204
     assert client.get("/todos/1").status_code == 404
     assert [t["title"] for t in client.get("/todos").json()] == ["b"]

@@ -31,6 +31,13 @@ uv run pytest tests/unit   # domain + use cases
 uv run pytest              # everything, including HTTP + SQLite tests
 ```
 
+## Lint
+
+```bash
+uv run ruff check .          # lint (includes docstring rules for src/)
+uv run ruff format .         # format
+```
+
 ## Layout
 
 ```text

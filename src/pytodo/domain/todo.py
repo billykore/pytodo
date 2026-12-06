@@ -46,9 +46,7 @@ def validate_title(title: str) -> str:
     if not trimmed:
         raise TodoValidationError("title", "title must not be empty")
     if len(trimmed) > TITLE_MAX_LENGTH:
-        raise TodoValidationError(
-            "title", f"title must be at most {TITLE_MAX_LENGTH} characters"
-        )
+        raise TodoValidationError("title", f"title must be at most {TITLE_MAX_LENGTH} characters")
     return trimmed
 
 
@@ -93,7 +91,7 @@ class Todo:
     updated_at: datetime
 
     @classmethod
-    def create(cls, title: str, description: str | None = None) -> "Todo":
+    def create(cls, title: str, description: str | None = None) -> Todo:
         """Build a new, not-completed todo after validating its fields.
 
         Args:

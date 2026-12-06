@@ -20,7 +20,9 @@ class TodoCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    title: Title = Field(description="Required; surrounding whitespace is trimmed.", examples=["Buy milk"])
+    title: Title = Field(
+        description="Required; surrounding whitespace is trimmed.", examples=["Buy milk"]
+    )
     description: Description | None = Field(
         default=None, description="Optional details.", examples=["2 litres, semi-skimmed"]
     )
@@ -33,13 +35,17 @@ class TodoUpdate(BaseModel):
 
     # Defaults are None only to mark "omitted"; an explicit null is rejected by the types.
     title: Title = Field(
-        default=None, description="New title; surrounding whitespace is trimmed.", examples=["Buy oat milk"]  # type: ignore[assignment]
+        default=None,
+        description="New title; surrounding whitespace is trimmed.",
+        examples=["Buy oat milk"],  # type: ignore[assignment]
     )
     description: Description | None = Field(
         default=None, description="New description, or null to clear it."
     )
     completed: bool = Field(
-        default=None, description="New completion status.", examples=[True]  # type: ignore[assignment]
+        default=None,
+        description="New completion status.",
+        examples=[True],  # type: ignore[assignment]
     )
 
 
@@ -48,7 +54,9 @@ class TodoResponse(BaseModel):
 
     id: int = Field(description="Unique identifier.", examples=[1])
     title: str = Field(description="Short summary of the todo.", examples=["Buy milk"])
-    description: str | None = Field(description="Optional details.", examples=["2 litres, semi-skimmed"])
+    description: str | None = Field(
+        description="Optional details.", examples=["2 litres, semi-skimmed"]
+    )
     completed: bool = Field(description="Whether the todo is done.", examples=[False])
     created_at: datetime = Field(
         description="Creation time in Asia/Jakarta time (UTC+07:00).",
@@ -60,7 +68,7 @@ class TodoResponse(BaseModel):
     )
 
     @classmethod
-    def from_domain(cls, todo: Todo) -> "TodoResponse":
+    def from_domain(cls, todo: Todo) -> TodoResponse:
         """Build the response model from a domain ``Todo``."""
         return cls.model_validate(todo, from_attributes=True)
 
