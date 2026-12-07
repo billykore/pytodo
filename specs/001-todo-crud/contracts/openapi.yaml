@@ -1,0 +1,194 @@
+openapi: 3.1.0
+info:
+  title: PyTodo API
+  version: 0.1.0
+  description: >
+    Personal todo list REST API. No authentication in this phase; all todos belong to a
+    single user. The running server serves this contract at /openapi.json, /docs and /redoc.
+tags:
+  - name: todos
+    description: Create, read, update and delete todos.
+paths:
+  /todos:
+    get:
+      tags: [todos]
+      operationId: list_todos
+      summary: List todos
+      description: Return every todo, newest first.
+      responses:
+        "200":
+          description: All todos (empty array when there are none).
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Todo" }
+    post:
+      tags: [todos]
+      operationId: create_todo
+      summary: Create a todo
+      description: Create a new, not-completed todo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TodoCreate" }
+            example: { title: "Buy milk", description: "2 litres, semi-skimmed" }
+      responses:
+        "201":
+          description: The created todo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Todo" }
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /todos/{todo_id}:
+    parameters:
+      - name: todo_id
+        in: path
+        required: true
+        description: Identifier of the todo.
+        schema: { type: integer, minimum: 1 }
+    get:
+      tags: [todos]
+      operationId: get_todo
+      summary: Get a todo
+      description: Return a single todo by its identifier.
+      responses:
+        "200":
+          description: The requested todo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Todo" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    patch:
+      tags: [todos]
+      operationId: update_todo
+      summary: Update a todo
+      description: >
+        Change any subset of title, description and completed. Fields left out are unchanged;
+        `description: null` clears the description. An empty body changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TodoUpdate" }
+            example: { completed: true }
+      responses:
+        "200":
+          description: The updated todo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Todo" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [todos]
+      operationId: delete_todo
+      summary: Delete a todo
+      description: Permanently delete a todo.
+      responses:
+        "204":
+          description: Deleted; no content.
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+components:
+  schemas:
+    Todo:
+      type: object
+      required: [id, title, description, completed, created_at, updated_at]
+      properties:
+        id: { type: integer, description: Unique identifier., example: 1 }
+        title: { type: string, description: Short summary of the todo., example: Buy milk }
+        description:
+          type: [string, "null"]
+          description: Optional details.
+          example: 2 litres, semi-skimmed
+        completed: { type: boolean, description: Whether the todo is done., example: false }
+        created_at:
+          type: string
+          format: date-time
+          description: Creation time in Asia/Jakarta time (UTC+07:00).
+          example: "2026-12-06T16:30:00+07:00"
+        updated_at:
+          type: string
+          format: date-time
+          description: Last update time in Asia/Jakarta time (UTC+07:00).
+          example: "2026-12-06T16:30:00+07:00"
+    TodoCreate:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Required; surrounding whitespace is trimmed.
+          example: Buy milk
+        description:
+          type: [string, "null"]
+          maxLength: 2000
+          description: Optional details.
+          example: 2 litres, semi-skimmed
+    TodoUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: New title; surrounding whitespace is trimmed.
+          example: Buy oat milk
+        description:
+          type: [string, "null"]
+          maxLength: 2000
+          description: New description, or null to clear it.
+        completed:
+          type: boolean
+          description: New completion status.
+          example: true
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+          description: Human-readable error message.
+          example: Todo 42 not found
+    ValidationErrorItem:
+      type: object
+      required: [loc, msg, type]
+      properties:
+        loc:
+          type: array
+          items: { anyOf: [{ type: string }, { type: integer }] }
+          description: Path to the invalid field, e.g. ["body", "title"].
+        msg: { type: string, description: What is wrong. }
+        type: { type: string, description: Machine-readable error type. }
+    ValidationErrorResponse:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: array
+          items: { $ref: "#/components/schemas/ValidationErrorItem" }
+  responses:
+    NotFound:
+      description: No todo with this identifier exists.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ValidationError:
+      description: The request is invalid; each item names the field and the problem.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ValidationErrorResponse" }
