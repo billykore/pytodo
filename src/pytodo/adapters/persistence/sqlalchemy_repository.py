@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 
 from sqlalchemy import String, select
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from pytodo.domain.todo import TIMEZONE, Todo
 
@@ -47,15 +47,15 @@ def _to_domain(record: TodoRecord) -> Todo:
 
 
 class SqlAlchemyTodoRepository:
-    """Stores todos through a SQLAlchemy ``Session`` (one session per request)."""
+    """Stores todos with SQLAlchemy, using one short-lived session per operation."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, sessions: sessionmaker[Session]) -> None:
         """Create the repository.
 
         Args:
-            session: Open session; every write is committed immediately.
+            sessions: Session factory; it must use ``expire_on_commit=False``.
         """
-        self._session = session
+        self._sessions = sessions
 
     def add(self, todo: Todo) -> Todo:
         """Store a new todo.
@@ -66,16 +66,17 @@ class SqlAlchemyTodoRepository:
         Returns:
             The stored todo with its assigned ``id``.
         """
-        record = TodoRecord(
-            title=todo.title,
-            description=todo.description,
-            completed=todo.completed,
-            created_at=_to_db(todo.created_at),
-            updated_at=_to_db(todo.updated_at),
-        )
-        self._session.add(record)
-        self._session.commit()
-        return _to_domain(record)
+        with self._sessions() as session:
+            record = TodoRecord(
+                title=todo.title,
+                description=todo.description,
+                completed=todo.completed,
+                created_at=_to_db(todo.created_at),
+                updated_at=_to_db(todo.updated_at),
+            )
+            session.add(record)
+            session.commit()
+            return _to_domain(record)
 
     def get(self, todo_id: int) -> Todo | None:
         """Look up one todo.
@@ -86,8 +87,9 @@ class SqlAlchemyTodoRepository:
         Returns:
             The todo, or ``None`` if it does not exist.
         """
-        record = self._session.get(TodoRecord, todo_id)
-        return _to_domain(record) if record else None
+        with self._sessions() as session:
+            record = session.get(TodoRecord, todo_id)
+            return _to_domain(record) if record else None
 
     def list(self) -> list[Todo]:
         """List every todo.
@@ -95,8 +97,9 @@ class SqlAlchemyTodoRepository:
         Returns:
             All todos, newest first (``created_at`` then ``id`` descending).
         """
-        stmt = select(TodoRecord).order_by(TodoRecord.created_at.desc(), TodoRecord.id.desc())
-        return [_to_domain(r) for r in self._session.scalars(stmt)]
+        with self._sessions() as session:
+            stmt = select(TodoRecord).order_by(TodoRecord.created_at.desc(), TodoRecord.id.desc())
+            return [_to_domain(r) for r in session.scalars(stmt)]
 
     def update(self, todo: Todo) -> Todo:
         """Persist an already-stored todo's mutable fields.
@@ -110,15 +113,16 @@ class SqlAlchemyTodoRepository:
         Raises:
             LookupError: If no row with this ``id`` exists.
         """
-        record = self._session.get(TodoRecord, todo.id)
-        if record is None:
-            raise LookupError(f"todo {todo.id} is not stored")
-        record.title = todo.title
-        record.description = todo.description
-        record.completed = todo.completed
-        record.updated_at = _to_db(todo.updated_at)
-        self._session.commit()
-        return _to_domain(record)
+        with self._sessions() as session:
+            record = session.get(TodoRecord, todo.id)
+            if record is None:
+                raise LookupError(f"todo {todo.id} is not stored")
+            record.title = todo.title
+            record.description = todo.description
+            record.completed = todo.completed
+            record.updated_at = _to_db(todo.updated_at)
+            session.commit()
+            return _to_domain(record)
 
     def delete(self, todo_id: int) -> bool:
         """Remove a todo.
@@ -129,9 +133,10 @@ class SqlAlchemyTodoRepository:
         Returns:
             ``True`` if it existed and was removed, ``False`` otherwise.
         """
-        record = self._session.get(TodoRecord, todo_id)
-        if record is None:
-            return False
-        self._session.delete(record)
-        self._session.commit()
-        return True
+        with self._sessions() as session:
+            record = session.get(TodoRecord, todo_id)
+            if record is None:
+                return False
+            session.delete(record)
+            session.commit()
+            return True

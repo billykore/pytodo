@@ -33,10 +33,12 @@
 
 ## 4. SQLite with FastAPI threads
 
-- **Decision**: Engine created with `connect_args={"check_same_thread": False}`; one `Session`
-  per request, provided through a FastAPI dependency and closed after the response.
-- **Rationale**: Required because FastAPI's threadpool may use a connection from a thread other
-  than the one that created it; session-per-request is SQLAlchemy's recommended pattern.
+- **Decision**: Engine created with `connect_args={"check_same_thread": False}`; the repository
+  receives a session factory and opens one short-lived `Session` per operation.
+- **Rationale**: FastAPI's threadpool may use a connection from another thread. Sessions owned by
+  the repository let repository, service and handler be built once at startup by plain
+  constructor injection. If one request ever needs several writes in a single transaction,
+  introduce a unit of work.
 
 ## 5. Where validation lives
 

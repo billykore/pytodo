@@ -44,7 +44,7 @@ uv run ruff format .         # format
 src/pytodo/
 ├── domain/        # Todo entity and rules (no frameworks)
 ├── application/   # use cases (TodoService) and ports (TodoRepository)
-├── adapters/      # http (FastAPI routes, schemas) and persistence (SQLAlchemy)
+├── adapters/      # http (router, handlers, schemas) and persistence (SQLAlchemy)
 └── app.py         # composition root
 ```
 

@@ -99,14 +99,13 @@ def test_domain_validation_error_uses_validation_shape(client):
 
 def test_list_of_1000_is_fast(db_url):
     from sqlalchemy import create_engine
-    from sqlalchemy.orm import Session
+    from sqlalchemy.orm import sessionmaker
 
     app = create_app(db_url)
     engine = create_engine(db_url)
-    with Session(engine) as s:
-        repo = SqlAlchemyTodoRepository(s)
-        for i in range(1000):
-            repo.add(Todo.create(f"todo {i}"))
+    repo = SqlAlchemyTodoRepository(sessionmaker(engine, expire_on_commit=False))
+    for i in range(1000):
+        repo.add(Todo.create(f"todo {i}"))
     with TestClient(app) as c:
         start = time.perf_counter()
         r = c.get("/todos")

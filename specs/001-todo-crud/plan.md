@@ -81,7 +81,8 @@ src/pytodo/
     ├── http/
     │   ├── __init__.py
     │   ├── schemas.py           # Pydantic TodoCreate / TodoUpdate / TodoResponse / Error
-    │   └── routes.py            # APIRouter for /todos
+    │   ├── handlers.py          # TodoHandler: one method per endpoint
+    │   └── routes.py            # create_router(handler): URL table + OpenAPI metadata
     └── persistence/
         ├── __init__.py
         └── sqlalchemy_repository.py  # ORM model + SqlAlchemyTodoRepository

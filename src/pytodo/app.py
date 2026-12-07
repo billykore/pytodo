@@ -1,14 +1,14 @@
 """Composition root: the only module that knows every layer and wires them together."""
 
 import os
-from collections.abc import Iterator
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import sessionmaker
 
-from pytodo.adapters.http import routes
+from pytodo.adapters.http.handlers import TodoHandler
+from pytodo.adapters.http.routes import create_router
 from pytodo.adapters.persistence.sqlalchemy_repository import (
     Base,
     SqlAlchemyTodoRepository,
@@ -34,26 +34,6 @@ def create_app(database_url: str | None = None) -> FastAPI:
     Base.metadata.create_all(engine)
     session_factory = sessionmaker(engine, expire_on_commit=False)
 
-    def get_session() -> Iterator[Session]:
-        """Provide one session per request and close it afterwards.
-
-        Yields:
-            An open SQLAlchemy session.
-        """
-        with session_factory() as session:
-            yield session
-
-    def build_service(session: Session = Depends(get_session)) -> TodoService:
-        """Wire the service to the SQLAlchemy repository.
-
-        Args:
-            session: Per-request session.
-
-        Returns:
-            A service backed by the SQLite repository.
-        """
-        return TodoService(SqlAlchemyTodoRepository(session))
-
     app = FastAPI(
         title="PyTodo API",
         version="0.1.0",
@@ -63,8 +43,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
         ),
         openapi_tags=[{"name": "todos", "description": "Create, read, update and delete todos."}],
     )
-    app.include_router(routes.router)
-    app.dependency_overrides[routes.get_service] = build_service
+    repository = SqlAlchemyTodoRepository(session_factory)
+    handler = TodoHandler(TodoService(repository))
+    app.include_router(create_router(handler))
 
     @app.exception_handler(TodoNotFoundError)
     def not_found(_: Request, exc: TodoNotFoundError) -> JSONResponse:
