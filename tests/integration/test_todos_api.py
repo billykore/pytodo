@@ -16,8 +16,9 @@ def db_url(tmp_path) -> str:
 
 
 @pytest.fixture
-def client(db_url):
-    with TestClient(create_app(db_url)) as c:
+def client(db_url, tmp_path):
+    # No web app: results must not depend on whether the frontend has been built.
+    with TestClient(create_app(db_url, web_dir=tmp_path / "no-web")) as c:
         yield c
 
 

@@ -14,3 +14,7 @@ wheels/
 .pytest_cache/
 .DS_Store
 .idea/
+
+# Web app (feature 002)
+frontend/node_modules/
+src/pytodo/adapters/web/static/
