@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -22,19 +22,29 @@ export default function App() {
   const pendingRef = useRef(new Set()); // read synchronously to drop double clicks
   const newTodoRef = useRef(null);
 
-  const load = useCallback(async () => {
-    setStatus('loading');
-    try {
-      setTodos(await listTodos());
-      setStatus('ready');
-    } catch {
-      setStatus('error');
-    }
-  }, []);
+  const [loadKey, setLoadKey] = useState(0); // bump to fetch the list again
 
   useEffect(() => {
-    load().then(r => r);
-  }, [load]);
+    let ignore = false; // drop a response that arrives after a newer load started
+    listTodos().then(
+      (items) => {
+        if (ignore) return;
+        setTodos(items);
+        setStatus('ready');
+      },
+      () => {
+        if (!ignore) setStatus('error');
+      },
+    );
+    return () => {
+      ignore = true;
+    };
+  }, [loadKey]);
+
+  function reload() {
+    setStatus('loading');
+    setLoadKey((k) => k + 1);
+  }
 
   function setPending(id, on) {
     if (on) pendingRef.current.add(id);
@@ -120,7 +130,7 @@ export default function App() {
       <>
         <EmptyDescription>Couldn&apos;t load your todos.</EmptyDescription>
         <EmptyContent>
-          <Button variant="outline" className="h-10 px-4" onClick={load}>
+          <Button variant="outline" className="h-10 px-4" onClick={reload}>
             Try again
           </Button>
         </EmptyContent>

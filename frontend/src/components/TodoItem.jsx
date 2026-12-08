@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { formatTime } from '../format.js';
-import { titleError } from './NewTodoForm.jsx';
+import { titleError } from '../validation.js';
 
 export const DESCRIPTION_MAX = 2000;
 
