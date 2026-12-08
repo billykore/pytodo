@@ -1,9 +1,11 @@
 """Composition root: the only module that knows every layer and wires them together."""
 
 import os
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -17,14 +19,19 @@ from pytodo.application.todo_service import TodoService
 from pytodo.domain.errors import TodoNotFoundError, TodoValidationError
 
 DEFAULT_DATABASE_URL = "sqlite:///./pytodo.db"
+# Where `npm run build` in frontend/ writes the web app.
+DEFAULT_WEB_DIR = Path(__file__).parent / "adapters" / "web" / "static"
 
 
-def create_app(database_url: str | None = None) -> FastAPI:
+def create_app(database_url: str | None = None, web_dir: Path | None = None) -> FastAPI:
     """Build the FastAPI application.
 
     Args:
         database_url: SQLAlchemy URL; defaults to ``PYTODO_DATABASE_URL`` or
             ``sqlite:///./pytodo.db``.
+        web_dir: Folder holding the built web app; defaults to ``adapters/web/static``
+            inside this package. Served at ``/`` only if it exists, so the API also runs
+            without the web app being built.
 
     Returns:
         A fully wired application (tables are created if missing).
@@ -73,5 +80,10 @@ def create_app(database_url: str | None = None) -> FastAPI:
         """
         item = {"loc": ["body", exc.field], "msg": exc.message, "type": "value_error"}
         return JSONResponse({"detail": [item]}, status_code=422)
+
+    # Mounted last so the API, /docs and /openapi.json keep priority over static files.
+    web_dir = web_dir or DEFAULT_WEB_DIR
+    if web_dir.is_dir():
+        app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")
 
     return app

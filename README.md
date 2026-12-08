@@ -1,7 +1,7 @@
 # PyTodo
 
-A personal todo list REST API (FastAPI + SQLAlchemy + SQLite), built with hexagonal
-architecture. No login in this phase: all todos belong to a single user. Times are in
+A personal todo list: a REST API (FastAPI + SQLAlchemy + SQLite, hexagonal architecture)
+and a React web app served by the same process. No login in this phase: all todos belong to a single user. Times are in
 Asia/Jakarta (UTC+07:00).
 
 ## Run
@@ -13,6 +13,23 @@ uv run pytodo            # http://127.0.0.1:8000
 
 - API docs (Swagger UI): http://127.0.0.1:8000/docs, ReDoc: `/redoc`, spec: `/openapi.json`
 - Database file: `./pytodo.db`; override with `PYTODO_DATABASE_URL=sqlite:///./other.db`
+
+## Web app
+
+Needs Node `^22.22.2 || ^24.15.0 || >=26` (jsdom 31 minimum).
+
+```bash
+cd frontend && npm install
+
+# Production-like: build into the Python package, then one server serves UI + API
+npm run build              # writes src/pytodo/adapters/web/static/ (git-ignored)
+cd .. && uv run pytodo     # UI at http://127.0.0.1:8000/
+
+# Development with hot reload (run the API too; /todos is proxied to :8000)
+npm run dev                # http://localhost:5173
+```
+
+If the web app has not been built, `uv run pytodo` serves only the API (`/` returns 404).
 
 ## Endpoints
 
@@ -29,7 +46,10 @@ uv run pytodo            # http://127.0.0.1:8000
 ```bash
 uv run pytest tests/unit   # domain + use cases
 uv run pytest              # everything, including HTTP + SQLite tests
+cd frontend && npm test -- --run   # web app (Vitest, fetch stubbed)
 ```
+
+Both suites must pass before merging.
 
 ## Lint
 

@@ -1,0 +1,254 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import App from '../App.jsx';
+import { deferred, stubFetch, todo } from './setup.js';
+
+// Fixtures use unique titles so role + name queries stay unambiguous (ui-contract.md).
+
+const ok = (body, status = 200) => ({ status, body });
+
+async function renderApp(...responses) {
+  const fetch = stubFetch(...responses);
+  const user = userEvent.setup();
+  render(<App />);
+  return { fetch, user };
+}
+
+const input = () => screen.getByRole('textbox', { name: 'New todo' });
+const rows = () => within(screen.getByRole('list')).getAllByRole('listitem');
+const bodyOf = (fetch, n) => JSON.parse(fetch.mock.calls[n][1].body);
+
+describe('US1 — add and see todos', () => {
+  it('shows loading, then a friendly empty state with the input focused', async () => {
+    const list = deferred();
+    const { fetch, user } = await renderApp(list.promise);
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+
+    await user.type(input(), 'Early');
+    expect(input()).toHaveValue('Early');
+    await user.keyboard('{Enter}');
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    list.resolve(ok([]));
+    expect(await screen.findByText('Nothing to do yet — add your first todo.')).toBeInTheDocument();
+    await waitFor(() => expect(input()).toHaveFocus());
+  });
+
+  it('lists todos newest first with description and Jakarta time', async () => {
+    await renderApp(
+      ok([todo(2, 'Call mom', { description: 'Sunday evening' }), todo(1, 'Buy milk')]),
+    );
+    await screen.findByText('Call mom');
+    const [first, second] = rows();
+    expect(first).toHaveTextContent('Call mom');
+    expect(first).toHaveTextContent('Sunday evening');
+    expect(first).toHaveTextContent('7 Dec 2026, 16:30 WIB');
+    expect(second).toHaveTextContent('Buy milk');
+  });
+
+  it('adds with Enter: prepends, clears and keeps focus', async () => {
+    const { fetch, user } = await renderApp(ok([todo(1, 'Buy milk')]), ok(todo(2, 'Call mom'), 201));
+    await screen.findByText('Buy milk');
+
+    await user.type(input(), '  Call mom  {Enter}');
+    await screen.findByText('Call mom');
+    expect(bodyOf(fetch, 1)).toEqual({ title: 'Call mom' });
+    expect(rows()[0]).toHaveTextContent('Call mom');
+    expect(input()).toHaveValue('');
+    expect(input()).toHaveFocus();
+  });
+
+  it('adds with the Add button', async () => {
+    const { user } = await renderApp(ok([]), ok(todo(1, 'Buy milk'), 201));
+    await screen.findByText(/Nothing to do yet/);
+    await user.type(input(), 'Buy milk');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText('Buy milk')).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing to do yet/)).not.toBeInTheDocument();
+  });
+
+  it('rejects blank and over-long titles without a request', async () => {
+    const { fetch, user } = await renderApp(ok([]));
+    await screen.findByText(/Nothing to do yet/);
+
+    await user.type(input(), '   {Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent('Please enter a title.');
+
+    await user.clear(input());
+    await user.click(input());
+    await user.paste('x'.repeat(201));
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent('Title can be at most 200 characters.');
+    expect(input()).toHaveValue('x'.repeat(201));
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the typed text when saving fails', async () => {
+    const { user } = await renderApp(ok([]), 'network');
+    await screen.findByText(/Nothing to do yet/);
+    await user.type(input(), 'Buy milk{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save — please try again.");
+    expect(input()).toHaveValue('Buy milk');
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+  });
+
+  it('sends one request when submitted twice quickly', async () => {
+    const post = deferred();
+    const { fetch, user } = await renderApp(ok([]), post.promise);
+    await screen.findByText(/Nothing to do yet/);
+
+    await user.type(input(), 'Buy milk{Enter}');
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+    post.resolve(ok(todo(1, 'Buy milk'), 201));
+
+    await screen.findByText('Buy milk');
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(rows()).toHaveLength(1);
+  });
+
+  it('keeps text typed while the previous todo was saving', async () => {
+    const post = deferred();
+    const { user } = await renderApp(ok([]), post.promise);
+    await screen.findByText(/Nothing to do yet/);
+
+    await user.type(input(), 'Buy milk{Enter}');
+    expect(input()).toHaveValue('');
+    await user.type(input(), 'Call mom');
+    post.resolve(ok(todo(1, 'Buy milk'), 201));
+
+    await screen.findByText('Buy milk');
+    expect(input()).toHaveValue('Call mom');
+  });
+
+  it('recovers from a failed load with Try again', async () => {
+    const { user } = await renderApp('network', ok([todo(1, 'Buy milk')]));
+    expect(await screen.findByText("Couldn't load your todos.")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Buy milk')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled();
+  });
+});
+
+describe('US2 — mark done or not done', () => {
+  const box = (name) => screen.getByRole('checkbox', { name });
+
+  it('toggles completion through the API and updates the count', async () => {
+    const { fetch, user } = await renderApp(
+      ok([todo(2, 'Call mom'), todo(1, 'Buy milk')]),
+      ok(todo(1, 'Buy milk', { completed: true })),
+      ok(todo(1, 'Buy milk', { completed: false })),
+    );
+    await screen.findByText('2 items left');
+    expect(box('Buy milk')).not.toBeChecked();
+    expect(box('Buy milk')).toHaveAccessibleDescription('7 Dec 2026, 16:30 WIB');
+
+    await user.click(box('Buy milk'));
+    await waitFor(() => expect(box('Buy milk')).toBeChecked());
+    expect(fetch.mock.calls[1][0]).toBe('/todos/1');
+    expect(bodyOf(fetch, 1)).toEqual({ completed: true });
+    expect(screen.getByText('1 item left')).toBeInTheDocument();
+    expect(rows()[1]).toHaveClass('completed');
+
+    await user.click(box('Buy milk'));
+    await waitFor(() => expect(box('Buy milk')).not.toBeChecked());
+    expect(bodyOf(fetch, 2)).toEqual({ completed: false });
+    expect(screen.getByText('2 items left')).toBeInTheDocument();
+  });
+
+  it('disables the checkbox while saving and does not change it early', async () => {
+    const patch = deferred();
+    const { fetch, user } = await renderApp(ok([todo(1, 'Buy milk')]), patch.promise);
+    await screen.findByText('Buy milk');
+
+    await user.click(box('Buy milk'));
+    expect(box('Buy milk')).toBeDisabled();
+    expect(box('Buy milk')).not.toBeChecked();
+    await user.click(box('Buy milk'));
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    patch.resolve(ok(todo(1, 'Buy milk', { completed: true })));
+    await waitFor(() => expect(box('Buy milk')).toBeChecked());
+    expect(box('Buy milk')).toBeEnabled();
+  });
+
+  it('keeps the saved value and shows a row message when saving fails', async () => {
+    const { user } = await renderApp(ok([todo(1, 'Buy milk')]), { status: 500, body: {} });
+    await screen.findByText('Buy milk');
+    await user.click(box('Buy milk'));
+    expect(await within(rows()[0]).findByRole('alert')).toHaveTextContent(
+      "Couldn't save — please try again.",
+    );
+    expect(box('Buy milk')).not.toBeChecked();
+  });
+
+  it('removes a todo that no longer exists and says so above the list', async () => {
+    const { user } = await renderApp(ok([todo(2, 'Call mom'), todo(1, 'Buy milk')]), {
+      status: 404,
+      body: { detail: 'Todo 1 not found' },
+    });
+    await screen.findByText('Buy milk');
+    await user.click(box('Buy milk'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This todo no longer exists.');
+    expect(screen.queryByText('Buy milk')).not.toBeInTheDocument();
+    expect(screen.getByText('1 item left')).toBeInTheDocument();
+  });
+});
+
+describe('US5 — filter the list', () => {
+  const filter = (name) => within(screen.getByRole('group', { name: 'Filter todos' })).getByRole('button', { name });
+  const titles = () => screen.queryAllByRole('checkbox').map((c) => c.getAttribute('aria-label'));
+  const three = () =>
+    ok([todo(3, 'Walk dog'), todo(2, 'Call mom', { completed: true }), todo(1, 'Buy milk')]);
+
+  it('shows All by default and each filter its subset', async () => {
+    const { user } = await renderApp(three());
+    await screen.findByText('Walk dog');
+    expect(filter('All')).toHaveAttribute('aria-pressed', 'true');
+    expect(titles()).toEqual(['Walk dog', 'Call mom', 'Buy milk']);
+
+    await user.click(filter('Active'));
+    expect(filter('Active')).toHaveAttribute('aria-pressed', 'true');
+    expect(filter('All')).toHaveAttribute('aria-pressed', 'false');
+    expect(titles()).toEqual(['Walk dog', 'Buy milk']);
+
+    await user.click(filter('Completed'));
+    expect(titles()).toEqual(['Call mom']);
+
+    await user.click(filter('All'));
+    expect(titles()).toHaveLength(3);
+  });
+
+  it('drops a todo from Active once it is completed', async () => {
+    const { user } = await renderApp(three(), ok(todo(1, 'Buy milk', { completed: true })));
+    await screen.findByText('Walk dog');
+    await user.click(filter('Active'));
+    await user.click(screen.getByRole('checkbox', { name: 'Buy milk' }));
+    await waitFor(() => expect(titles()).toEqual(['Walk dog']));
+  });
+
+  it('shows filter-specific empty messages', async () => {
+    const { user } = await renderApp(ok([todo(1, 'Buy milk', { completed: true })]));
+    await screen.findByText('Buy milk');
+    await user.click(filter('Active'));
+    expect(screen.getByText('No active todos.')).toBeInTheDocument();
+    await user.click(filter('Completed'));
+    expect(titles()).toEqual(['Buy milk']);
+  });
+
+  it('shows the Completed empty message and still adds while filtered', async () => {
+    const { user } = await renderApp(ok([todo(1, 'Buy milk')]), ok(todo(2, 'Call mom'), 201));
+    await screen.findByText('Buy milk');
+    await user.click(filter('Completed'));
+    expect(screen.getByText('No completed todos yet.')).toBeInTheDocument();
+
+    await user.type(input(), 'Call mom{Enter}');
+    await screen.findByText('2 items left');
+    expect(screen.queryByText('Call mom')).not.toBeInTheDocument();
+    await user.click(filter('All'));
+    expect(titles()).toEqual(['Call mom', 'Buy milk']);
+  });
+});
