@@ -171,3 +171,24 @@ describe('US4 — delete a todo', () => {
     expect(screen.getByText('Buy milk')).toBeInTheDocument();
   });
 });
+
+describe('Checkbox hit area (FR-007)', () => {
+  it('toggles when the 40×40 area around the box is clicked, and by Space', async () => {
+    const { fetch, user } = await renderApp(
+      ok([todo(1, 'Buy milk')]),
+      ok(todo(1, 'Buy milk', { completed: true })),
+      ok(todo(1, 'Buy milk', { completed: false })),
+    );
+    const box = () => screen.getByRole('checkbox', { name: 'Buy milk' });
+
+    await user.click(box().closest('label'));
+    await waitFor(() => expect(box()).toBeChecked());
+    expect(bodyOf(fetch, 1)).toEqual({ completed: true });
+
+    box().focus();
+    await user.keyboard(' ');
+    await waitFor(() => expect(box()).not.toBeChecked());
+    expect(bodyOf(fetch, 2)).toEqual({ completed: false });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+});

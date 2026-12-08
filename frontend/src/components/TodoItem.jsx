@@ -1,4 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 import { formatTime } from '../format.js';
 import { titleError } from './NewTodoForm.jsx';
 
@@ -25,7 +32,11 @@ export default function TodoItem({ todo, pending, error, onUpdate, onDelete }) {
   const returnFocus = useRef(false);
 
   const timeId = `todo-${todo.id}-time`;
-  const classes = ['todo', todo.completed && 'completed', pending && 'pending'];
+  // Rows are separated by a divider; a saving row fades (spec edge case: looks busy).
+  const rowClass = cn(
+    'flex flex-wrap items-start gap-x-3 gap-y-1 border-t border-border px-4 py-3 first:border-t-0',
+    pending && 'opacity-60',
+  );
 
   useEffect(() => {
     if (editing) {
@@ -86,46 +97,48 @@ export default function TodoItem({ todo, pending, error, onUpdate, onDelete }) {
     }
   }
 
-  const rowMessage = (editError || error) && (
-    <p role="alert" className="message">
-      {editError || error}
-    </p>
-  );
+  const rowMessage = (editError || error) && <Alert>{editError || error}</Alert>;
 
   if (editing) {
     const errorId = `todo-${todo.id}-error`;
     return (
-      <li className={classes.filter(Boolean).join(' ')} aria-busy={pending || undefined}>
-        <form className="todo-edit" onSubmit={save} onKeyDown={onEditKeyDown} noValidate>
-          <label className="visually-hidden" htmlFor={`todo-${todo.id}-title`}>
+      <li className={rowClass} aria-busy={pending || undefined}>
+        <form
+          className="flex basis-full flex-col gap-2"
+          onSubmit={save}
+          onKeyDown={onEditKeyDown}
+          noValidate
+        >
+          <Label className="sr-only" htmlFor={`todo-${todo.id}-title`}>
             Title
-          </label>
-          <input
+          </Label>
+          <Input
             id={`todo-${todo.id}-title`}
             ref={titleRef}
             type="text"
+            className="h-10"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             aria-invalid={editError ? true : undefined}
             aria-describedby={editError || error ? errorId : undefined}
           />
-          <label className="visually-hidden" htmlFor={`todo-${todo.id}-description`}>
+          <Label className="sr-only" htmlFor={`todo-${todo.id}-description`}>
             Description
-          </label>
-          <textarea
+          </Label>
+          <Textarea
             id={`todo-${todo.id}-description`}
             placeholder="Description (optional)"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
           {rowMessage && <div id={errorId}>{rowMessage}</div>}
-          <div className="todo-edit-buttons">
-            <button type="button" className="btn btn-quiet" onClick={stopEdit}>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" className="h-10 px-4" onClick={stopEdit}>
               Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={pending}>
+            </Button>
+            <Button type="submit" className="h-10 px-4" disabled={pending}>
               Save
-            </button>
+            </Button>
           </div>
         </form>
       </li>
@@ -133,78 +146,90 @@ export default function TodoItem({ todo, pending, error, onUpdate, onDelete }) {
   }
 
   return (
-    <li className={classes.filter(Boolean).join(' ')} aria-busy={pending || undefined}>
-      <label className="todo-check-area">
-        <input
-          type="checkbox"
-          className="todo-check"
+    <li
+      className={rowClass}
+      aria-busy={pending || undefined}
+      data-completed={todo.completed || undefined}
+    >
+      {/* 40×40 hit area around the 16 px box (FR-007); at ≤480 px the title stays beside it. */}
+      <label className="flex size-10 flex-none cursor-pointer items-center justify-center">
+        <Checkbox
           checked={todo.completed}
-          onChange={() => onUpdate(todo.id, { completed: !todo.completed })}
+          onCheckedChange={() => onUpdate(todo.id, { completed: !todo.completed })}
           disabled={pending}
           aria-label={todo.title}
           aria-describedby={timeId}
         />
       </label>
-      <div className="todo-body">
+      <div className="min-w-0 flex-[1_1_200px] pt-2 max-[480px]:basis-0">
         {/* Mouse shortcut only; keyboard users have the Edit button. */}
-        <span className="todo-title" onClick={startEdit}>
+        <span
+          className={cn(
+            'block cursor-text wrap-anywhere',
+            todo.completed && 'text-muted-foreground line-through',
+          )}
+          onClick={startEdit}
+        >
           {todo.title}
         </span>
-        {todo.description && <p className="todo-desc">{todo.description}</p>}
-        <time id={timeId} className="todo-time" dateTime={todo.created_at}>
+        {todo.description && (
+          <p className="mt-0.5 text-sm whitespace-pre-wrap text-muted-foreground wrap-anywhere">
+            {todo.description}
+          </p>
+        )}
+        <time
+          id={timeId}
+          className="mt-0.5 block text-xs text-muted-foreground"
+          dateTime={todo.created_at}
+        >
           {formatTime(todo.created_at)}
         </time>
       </div>
-      <div className="todo-actions">
-        <button
+      <div className="ml-auto flex flex-wrap items-center gap-1 max-[480px]:ml-0 max-[480px]:basis-full max-[480px]:pl-11">
+        <Button
           ref={editButtonRef}
-          type="button"
-          className="btn btn-quiet"
+          variant="ghost"
+          className="h-10 px-3 text-muted-foreground"
           onClick={startEdit}
           disabled={pending || confirming}
           aria-label={`Edit “${todo.title}”`}
           aria-describedby={timeId}
         >
           Edit
-        </button>
+        </Button>
         {confirming ? (
           <span
-            className="confirm"
+            className="inline-flex flex-wrap items-center gap-1"
             onKeyDown={(e) => e.key === 'Escape' && setConfirming(false)}
           >
-            <span className="confirm-label">Delete?</span>
-            <button
-              type="button"
-              className="btn btn-danger"
+            <span className="px-1 font-medium text-destructive">Delete?</span>
+            <Button
+              variant="destructive"
+              className="h-10 px-3"
               onClick={confirmDelete}
               disabled={pending}
             >
               Yes, delete
-            </button>
-            <button
-              ref={noRef}
-              type="button"
-              className="btn btn-outline"
-              onClick={() => setConfirming(false)}
-            >
+            </Button>
+            <Button ref={noRef} variant="outline" className="h-10 px-3" onClick={() => setConfirming(false)}>
               No
-            </button>
+            </Button>
           </span>
         ) : (
-          <button
+          <Button
             ref={deleteButtonRef}
-            type="button"
-            className="btn btn-quiet"
+            variant="ghost"
+            className="h-10 px-3 text-muted-foreground"
             onClick={() => setConfirming(true)}
             disabled={pending}
             aria-label={`Delete “${todo.title}”`}
             aria-describedby={timeId}
           >
             Delete
-          </button>
+          </Button>
         )}
       </div>
-      {rowMessage}
+      {rowMessage && <div className="ml-13 basis-full max-[480px]:ml-0">{rowMessage}</div>}
     </li>
   );
 }

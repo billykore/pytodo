@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { itemsLeft } from '../format.js';
 
 export const FILTERS = [
@@ -8,25 +9,29 @@ export const FILTERS = [
 
 /**
  * Remaining count and the All / Active / Completed view switch.
+ *
+ * Uses three `Button`s with `aria-pressed` rather than `ToggleGroup`: the toggle marks its
+ * pressed item with the grey muted fill, while the spec keeps the selected filter in the
+ * primary color (FR-004) and constitution V forbids restyling it here (research.md §8).
  * @param {{remaining: number, filter: string, onFilter: (filter: string) => void}} props
  */
 export default function FilterBar({ remaining, filter, onFilter }) {
   return (
-    <div className="toolbar">
-      <span className="count" aria-live="polite">
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+      <span className="text-sm text-muted-foreground" aria-live="polite">
         {itemsLeft(remaining)}
       </span>
-      <div className="filters" role="group" aria-label="Filter todos">
+      <div className="flex gap-1" role="group" aria-label="Filter todos">
         {FILTERS.map(([value, label]) => (
-          <button
+          <Button
             key={value}
-            type="button"
-            className="btn"
+            variant={filter === value ? 'default' : 'ghost'}
+            className="h-10 px-3"
             aria-pressed={filter === value}
             onClick={() => onFilter(value)}
           >
             {label}
-          </button>
+          </Button>
         ))}
       </div>
     </div>

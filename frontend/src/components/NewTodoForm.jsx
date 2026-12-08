@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 export const TITLE_MAX = 200;
 
@@ -57,15 +61,16 @@ export default function NewTodoForm({ onAdd, disabled, inputRef: externalRef }) 
   }
 
   return (
-    <form className="new-todo-form" onSubmit={submit} noValidate>
-      <div className="new-todo">
-        <label htmlFor="new-todo" className="visually-hidden">
+    <form className="mb-6" onSubmit={submit} noValidate>
+      <div className="flex gap-2">
+        <Label htmlFor="new-todo" className="sr-only">
           New todo
-        </label>
-        <input
+        </Label>
+        <Input
           id="new-todo"
           ref={inputRef}
           type="text"
+          className="h-10 flex-1 bg-card"
           placeholder="What needs to be done?"
           autoComplete="off"
           value={draft}
@@ -73,14 +78,14 @@ export default function NewTodoForm({ onAdd, disabled, inputRef: externalRef }) 
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? 'new-todo-error' : undefined}
         />
-        <button type="submit" className="btn btn-primary" disabled={disabled || saving}>
+        <Button type="submit" className="h-10 px-4" disabled={disabled || saving}>
           Add
-        </button>
+        </Button>
       </div>
       {error && (
-        <p id="new-todo-error" role="alert" className="message">
+        <Alert id="new-todo-error" className="mt-2">
           {error}
-        </p>
+        </Alert>
       )}
     </form>
   );

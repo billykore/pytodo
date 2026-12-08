@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Empty, EmptyContent, EmptyDescription } from '@/components/ui/empty';
 import { ApiError, createTodo, deleteTodo, listTodos, updateTodo } from './api.js';
 import FilterBar from './components/FilterBar.jsx';
 import NewTodoForm from './components/NewTodoForm.jsx';
@@ -103,40 +107,49 @@ export default function App() {
     completed: 'No completed todos yet.',
   }[filter];
 
+  // Loading, load-failed and empty states share one Empty panel on the card surface.
+  const panel = (children) => (
+    <Empty className="border border-border bg-card py-10">{children}</Empty>
+  );
+
   let content;
   if (status === 'loading') {
-    content = <p className="status">Loading…</p>;
+    content = panel(<EmptyDescription>Loading…</EmptyDescription>);
   } else if (status === 'error') {
-    content = (
-      <div className="status">
-        <p>Couldn&apos;t load your todos.</p>
-        <button type="button" className="btn btn-outline" onClick={load}>
-          Try again
-        </button>
-      </div>
+    content = panel(
+      <>
+        <EmptyDescription>Couldn&apos;t load your todos.</EmptyDescription>
+        <EmptyContent>
+          <Button variant="outline" className="h-10 px-4" onClick={load}>
+            Try again
+          </Button>
+        </EmptyContent>
+      </>,
     );
   } else if (visible.length === 0) {
-    content = <p className="empty">{emptyText}</p>;
+    content = panel(<EmptyDescription>{emptyText}</EmptyDescription>);
   } else {
     content = (
-      <ul className="todo-list">
-        {visible.map((t) => (
-          <TodoItem
-            key={t.id}
-            todo={t}
-            pending={pendingIds.has(t.id)}
-            error={rowErrors.get(t.id)}
-            onUpdate={onUpdate}
-            onDelete={onDelete}
-          />
-        ))}
-      </ul>
+      <Card className="gap-0 py-0">
+        <ul>
+          {visible.map((t) => (
+            <TodoItem
+              key={t.id}
+              todo={t}
+              pending={pendingIds.has(t.id)}
+              error={rowErrors.get(t.id)}
+              onUpdate={onUpdate}
+              onDelete={onDelete}
+            />
+          ))}
+        </ul>
+      </Card>
     );
   }
 
   return (
-    <main className="app">
-      <h1>PyTodo</h1>
+    <main className="mx-auto max-w-160 px-4 pt-12 pb-16 max-[480px]:pt-6">
+      <h1 className="mb-6 text-[1.75rem] font-bold tracking-tight">PyTodo</h1>
       <NewTodoForm onAdd={onAdd} disabled={status !== 'ready'} inputRef={newTodoRef} />
       {status === 'ready' && (
         <FilterBar
@@ -145,11 +158,7 @@ export default function App() {
           onFilter={setFilter}
         />
       )}
-      {notice && (
-        <p role="alert" className="notice">
-          {notice}
-        </p>
-      )}
+      {notice && <Alert className="mb-2">{notice}</Alert>}
       {content}
     </main>
   );
