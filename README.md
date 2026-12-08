@@ -31,6 +31,22 @@ npm run dev                # http://localhost:5173
 
 If the web app has not been built, `uv run pytodo` serves only the API (`/` returns 404).
 
+### UI components and colors
+
+The UI uses [shadcn/ui](https://ui.shadcn.com/) (Base UI primitives, plain JSX) on Tailwind CSS v4,
+as the constitution requires (Principle V).
+
+- Add a component with `npx shadcn@latest add <name>` (run in `frontend/`). It lands in
+  `src/components/ui/`. Compose it in feature components; don't hand-roll buttons, inputs or
+  checkboxes.
+- Colors live only in the `:root` block of `frontend/src/index.css`. Use theme classes such as
+  `bg-primary` and `text-muted-foreground`, never color literals or palette classes like
+  `text-red-600`. `src/test/theme.test.js` enforces this, and `src/test/contrast.test.js`
+  checks every theme pair against WCAG AA.
+- Red (`destructive`) is only for the delete confirmation.
+- Edits to generated `ui/` files must stay minimal and carry a `// pytodo:` comment. List
+  them with `grep -rn 'pytodo:' frontend/src/components/ui`.
+
 ## Endpoints
 
 | Method | Path | Purpose |

@@ -1,19 +1,22 @@
 <!--
 Sync Impact Report
-- Version change: 1.0.0 → 1.1.0
+- Version change: 1.1.0 → 1.2.0
 - Modified principles: none renamed
-- Added principles: IV. Unit Testing
+- Added principles: V. UI Design System (shadcn/ui)
 - Added sections: none
 - Removed sections: none
-- Other changes: Technology Constraints and Development Workflow now reference unit tests
+- Other changes: Technology Constraints gains the web UI stack; Development Workflow gains
+  the UI gate in the Constitution Check and code review
 - Templates:
-  - ✅ .specify/templates/tasks-template.md — unit tests changed from OPTIONAL to MANDATORY
-    per user story; contract/integration tests remain OPTIONAL
   - ✅ .specify/templates/plan-template.md — Constitution Check gates are derived from this file; no edit needed
   - ✅ .specify/templates/spec-template.md — no mandatory section changes required
+  - ✅ .specify/templates/tasks-template.md — already lists `frontend/src/` for web apps; no edit needed
   - ✅ .specify/templates/commands/*.md — directory not present
-  - ⚠ README.md — empty; add project overview, test command, and link to /docs once the API exists
-- Deferred TODOs: none
+  - ⚠ README.md — update the web app section once the frontend is migrated to shadcn/ui
+- Deferred TODOs:
+  - Feature 002 (specs/002-todo-web-app, frontend/) predates this principle: it uses hand-written
+    CSS tokens and hand-rolled controls. Bring it into compliance via a follow-up feature or a
+    plan amendment, or record the deviation in its plan's Complexity Tracking table.
 -->
 
 # PyTodo Constitution
@@ -76,22 +79,50 @@ implementation.
 Rationale: hexagonal architecture exists to make the core testable in isolation; unit tests
 are how that guarantee is kept.
 
+### V. UI Design System (shadcn/ui)
+
+The web UI is an inbound adapter whose look and behavior come from
+[shadcn/ui](https://ui.shadcn.com/).
+
+- UI components MUST be added with the shadcn CLI (`npx shadcn@latest add <component>`) into
+  `frontend/src/components/ui/`, configured by a committed `frontend/components.json`.
+- Where shadcn/ui offers a component for a need (e.g., Button, Input, Textarea, Checkbox,
+  Alert), feature code MUST use it rather than a hand-rolled equivalent. Feature components
+  compose `ui/` components; they do not restyle them ad hoc.
+- Styling MUST use Tailwind CSS utilities and the shadcn theme variables (`--background`,
+  `--foreground`, `--primary`, `--destructive`, `--muted`, `--border`, `--ring`, …) defined
+  once in the global stylesheet. Components MUST NOT hard-code color values.
+- Theme variables MUST meet WCAG 2.1 AA contrast (4.5:1 for text, 3:1 for control borders
+  and focus rings), verified by an automated test.
+- The accessibility behavior shadcn/ui inherits from its primitives (keyboard support, focus
+  management, ARIA roles) MUST NOT be removed when a component is customized.
+- Edits to generated files in `components/ui/` are allowed but MUST stay minimal and be
+  noted in a comment, so they can be reconciled when the component is updated.
+
+Rationale: one shared, accessible component set keeps the UI consistent and avoids
+re-solving focus, keyboard and contrast problems in every feature.
+
 ## Technology Constraints
 
 - Language: Python >= 3.14, managed with `uv`.
 - HTTP framework: FastAPI (inbound adapter only; never imported by domain or application).
 - Testing: `pytest` (unit tests in `tests/unit/`, see Principle IV).
-- New runtime dependencies MUST be justified in the feature plan.
+- Web UI: React with shadcn/ui components and Tailwind CSS (see Principle V), built with Vite.
+- New runtime dependencies MUST be justified in the feature plan. The dependencies shadcn/ui
+  itself requires (Tailwind CSS, its primitive library, `class-variance-authority`, `clsx`,
+  `tailwind-merge`, icon set) count as justified by Principle V.
 
 ## Development Workflow
 
 - Every feature plan MUST pass the Constitution Check: layer placement of new code,
-  documentation coverage, OpenAPI coverage of new or changed endpoints, and unit test
-  coverage of new domain and application code.
+  documentation coverage, OpenAPI coverage of new or changed endpoints, unit test
+  coverage of new domain and application code, and use of shadcn/ui for new or changed UI.
 - A user story is done only when its code is documented (Principle II) and its endpoints
-  appear correctly in `/docs` (Principle III), and its unit tests pass (Principle IV).
+  appear correctly in `/docs` (Principle III), its unit tests pass (Principle IV), and any
+  UI it adds is built from shadcn/ui components and theme variables (Principle V).
 - Code review MUST reject changes that introduce inward-pointing violations (e.g., domain
-  importing FastAPI), undocumented public APIs, or untested domain/application code.
+  importing FastAPI), undocumented public APIs, untested domain/application code,
+  hand-rolled controls that duplicate a shadcn/ui component, or hard-coded colors in UI code.
 
 ## Governance
 
@@ -103,4 +134,4 @@ are how that guarantee is kept.
 - Compliance is checked in every plan's Constitution Check and in every code review. Any
   justified deviation MUST be recorded in the plan's Complexity Tracking table.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-06 | **Last Amended**: 2026-12-06
+**Version**: 1.2.0 | **Ratified**: 2026-12-06 | **Last Amended**: 2026-12-08

@@ -151,7 +151,7 @@ describe('US2 — mark done or not done', () => {
     expect(fetch.mock.calls[1][0]).toBe('/todos/1');
     expect(bodyOf(fetch, 1)).toEqual({ completed: true });
     expect(screen.getByText('1 item left')).toBeInTheDocument();
-    expect(rows()[1]).toHaveClass('completed');
+    expect(rows()[1]).toHaveAttribute('data-completed');
 
     await user.click(box('Buy milk'));
     await waitFor(() => expect(box('Buy milk')).not.toBeChecked());
@@ -165,14 +165,15 @@ describe('US2 — mark done or not done', () => {
     await screen.findByText('Buy milk');
 
     await user.click(box('Buy milk'));
-    expect(box('Buy milk')).toBeDisabled();
+    // Base UI checkbox is a span[role=checkbox]: disabled is exposed as aria-disabled.
+    expect(box('Buy milk')).toHaveAttribute('aria-disabled', 'true');
     expect(box('Buy milk')).not.toBeChecked();
     await user.click(box('Buy milk'));
     expect(fetch).toHaveBeenCalledTimes(2);
 
     patch.resolve(ok(todo(1, 'Buy milk', { completed: true })));
     await waitFor(() => expect(box('Buy milk')).toBeChecked());
-    expect(box('Buy milk')).toBeEnabled();
+    expect(box('Buy milk')).not.toHaveAttribute('aria-disabled');
   });
 
   it('keeps the saved value and shows a row message when saving fails', async () => {
