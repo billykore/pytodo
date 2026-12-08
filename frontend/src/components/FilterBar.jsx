@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { itemsLeft } from '../format.js';
 
-export const FILTERS = [
+const FILTERS = [
   ['all', 'All'],
   ['active', 'Active'],
   ['completed', 'Completed'],

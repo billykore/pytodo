@@ -3,18 +3,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-
-export const TITLE_MAX = 200;
-
-/**
- * Validate a title as the API would; returns an error message or ''.
- * @param {string} title already trimmed
- */
-export function titleError(title) {
-  if (!title) return 'Please enter a title.';
-  if (title.length > TITLE_MAX) return `Title can be at most ${TITLE_MAX} characters.`;
-  return '';
-}
+import { titleError } from '../validation.js';
 
 /**
  * The always-visible "add a todo" input. While `disabled` (list not loaded) typing still
