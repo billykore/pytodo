@@ -1,0 +1,7 @@
+# Use this workspace to collaborate
+workspace:
+  id: 3a89042d-a081-4aec-b27a-516e4dc3aec7
+
+localResources:
+  specs:
+    - ../specs/001-todo-crud/contracts/openapi.yaml

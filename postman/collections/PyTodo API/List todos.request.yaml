@@ -1,0 +1,10 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/todos'
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      pm.test('contains created todo', () => pm.expect(pm.response.json().map(t => String(t.id))).to.include(String(pm.collectionVariables.get('todoId'))));
