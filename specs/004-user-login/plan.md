@@ -128,7 +128,8 @@ src/pytodo/
 │   └── auth_service.py             # NEW: log_in, start_session, authenticate, log_out
 ├── adapters/
 │   ├── persistence/
-│   │   ├── sqlalchemy_repository.py  # CHANGED: TodoRecord.owner_id, owner filters, claim_unowned
+│   │   ├── todo_repository.py        # RENAMED from sqlalchemy_repository.py; CHANGED: TodoRecord.owner_id,
+│   │   │                             #   owner filters, claim_unowned
 │   │   ├── user_repository.py        # NEW: UserRecord + SqlAlchemyUserRepository
 │   │   ├── session_repository.py     # NEW: SessionRecord + SqlAlchemySessionRepository
 │   │   └── schema.py                 # NEW: upgrade_schema(engine)
@@ -140,8 +141,10 @@ src/pytodo/
 │       │                             #   set/clear cookie helpers
 │       ├── auth_handlers.py          # NEW: AuthHandler (sign_up, log_in, log_out, me)
 │       ├── auth_routes.py            # NEW: /auth router + OpenAPI metadata
-│       ├── handlers.py               # CHANGED: handlers take current_user; delete returns None
-│       ├── routes.py                 # CHANGED: router-level auth dependency, 401 responses
+│       ├── todo_handlers.py          # RENAMED from handlers.py; CHANGED: handlers take current_user;
+│       │                             #   delete returns None
+│       ├── todo_routes.py            # RENAMED from routes.py; CHANGED: router-level auth dependency,
+│       │                             #   401 responses
 │       └── schemas.py                # CHANGED: SignUpRequest, LoginRequest, UserResponse
 
 tests/

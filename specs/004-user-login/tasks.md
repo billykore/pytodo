@@ -545,3 +545,7 @@ todos is upgraded at startup; the first sign-up lists them and the second doesn'
 ## Phase 8: Convergence
 
 - [X] T079 CRITICAL: Give `_owned()` in src/pytodo/adapters/persistence/sqlalchemy_repository.py the return type `Select[tuple[TodoRecord]]` (import `Select` from `sqlalchemy`) and remove its `# noqa: ANN202`, per Constitution II (contradicts)
+
+## Phase 9: Convergence
+
+- [X] T080 Update the Project Structure tree in specs/004-user-login/plan.md to the renamed todo adapters (`sqlalchemy_repository.py` → `todo_repository.py`, `handlers.py` → `todo_handlers.py`, `routes.py` → `todo_routes.py`), and add the rename to the deviations list under Results in quickstart.md, per plan: Project Structure (contradicts)

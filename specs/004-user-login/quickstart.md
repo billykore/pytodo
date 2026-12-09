@@ -146,6 +146,10 @@ port 8765. Startup added `todos.owner_id` and `ix_todos_owner_id`; the todo was 
 and `POST /auth/signup` 0.264 s, well under 2 s.
 
 **Deviations from tasks.md**:
+- The todo adapters were renamed to match the auth ones: `persistence/sqlalchemy_repository.py`
+  → `todo_repository.py`, `http/handlers.py` → `todo_handlers.py`, `http/routes.py` →
+  `todo_routes.py`. Tasks written before the rename (T018, T068, T071, T079 and others) still use
+  the old names.
 - `current_user` is a module-level dependency (`adapters/http/auth.py`) that reads
   `AuthService` from `app.state.auth`, exposed as `CurrentUser`, instead of a dependency
   built by `make_current_user(auth)` and stored on `TodoHandler` (T019, T071). This keeps the
