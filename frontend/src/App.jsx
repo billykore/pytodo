@@ -1,174 +1,97 @@
-import { useEffect, useRef, useState } from 'react';
-import { Alert } from '@/components/ui/alert';
+import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Empty, EmptyContent, EmptyDescription } from '@/components/ui/empty';
-import { ApiError, createTodo, deleteTodo, listTodos, updateTodo } from './api.js';
-import FilterBar from './components/FilterBar.jsx';
-import NewTodoForm from './components/NewTodoForm.jsx';
-import TodoItem from './components/TodoItem.jsx';
+import { getCurrentUser, logIn, logOut, signUp } from './api.js';
+import AccountBar from './components/AccountBar.jsx';
+import AuthScreen from './components/AuthScreen.jsx';
+import TodoScreen from './components/TodoScreen.jsx';
+
+const SESSION_ENDED = 'Please log in again.';
 
 /**
- * The single PyTodo screen. Holds the list and applies a change only after the server
- * confirms it, so the screen never shows unsaved data.
+ * The PyTodo page. Asks the server who is logged in, then shows either the auth screen or
+ * the todo screen (contracts/ui-contract.md "Which screen is shown"). There is no routing:
+ * everything lives at "/".
  */
 export default function App() {
-  const [todos, setTodos] = useState([]);
-  const [status, setStatus] = useState('loading'); // 'loading' | 'ready' | 'error'
-  const [pendingIds, setPendingIds] = useState(() => new Set());
-  const [rowErrors, setRowErrors] = useState(() => new Map());
-  const [notice, setNotice] = useState(null);
-  const [filter, setFilter] = useState('all'); // not remembered between visits
-  const pendingRef = useRef(new Set()); // read synchronously to drop double clicks
-  const newTodoRef = useRef(null);
-
-  const [loadKey, setLoadKey] = useState(0); // bump to fetch the list again
+  // status: 'checking' | 'anonymous' | 'signed-in' | 'unreachable'
+  const [auth, setAuth] = useState({ status: 'checking', user: null, notice: '' });
+  const [checkKey, setCheckKey] = useState(0); // bump to ask the server again
 
   useEffect(() => {
-    let ignore = false; // drop a response that arrives after a newer load started
-    listTodos().then(
-      (items) => {
-        if (ignore) return;
-        setTodos(items);
-        setStatus('ready');
+    let ignore = false;
+    getCurrentUser().then(
+      (user) => {
+        if (!ignore) setAuth({ status: 'signed-in', user, notice: '' });
       },
-      () => {
-        if (!ignore) setStatus('error');
+      (e) => {
+        if (ignore) return;
+        const status = e.status === 401 ? 'anonymous' : 'unreachable';
+        setAuth({ status, user: null, notice: '' });
       },
     );
     return () => {
       ignore = true;
     };
-  }, [loadKey]);
+  }, [checkKey]);
 
-  function reload() {
-    setStatus('loading');
-    setLoadKey((k) => k + 1);
+  const onSessionEnded = useCallback(
+    () => setAuth({ status: 'anonymous', user: null, notice: SESSION_ENDED }),
+    [],
+  );
+
+  async function onLogIn(email, password) {
+    const user = await logIn(email, password);
+    setAuth({ status: 'signed-in', user, notice: '' });
   }
 
-  function setPending(id, on) {
-    if (on) pendingRef.current.add(id);
-    else pendingRef.current.delete(id);
-    setPendingIds(new Set(pendingRef.current));
+  async function onSignUp(name, email, password) {
+    const user = await signUp(name, email, password);
+    setAuth({ status: 'signed-in', user, notice: '' });
   }
 
-  function setRowError(id, message) {
-    setRowErrors((prev) => {
-      const next = new Map(prev);
-      if (message) next.set(id, message);
-      else next.delete(id);
-      return next;
-    });
+  async function onLogOut() {
+    await logOut();
+    setAuth({ status: 'anonymous', user: null, notice: '' });
   }
 
-  /**
-   * Run a request for one row. Returns true on success. A 404 removes the row and shows a
-   * list notice; other failures show a message in the row.
-   */
-  async function runRowAction(id, request, onSuccess) {
-    if (pendingRef.current.has(id)) return false;
-    setNotice(null);
-    setRowError(id, null);
-    setPending(id, true);
-    try {
-      onSuccess(await request());
-      return true;
-    } catch (e) {
-      if (!(e instanceof ApiError)) throw e;
-      if (e.status === 404) {
-        setTodos((ts) => ts.filter((t) => t.id !== id));
-        setNotice(e.message);
-      } else {
-        setRowError(id, e.message);
-      }
-      return false;
-    } finally {
-      setPending(id, false);
-    }
+  function retry() {
+    setAuth({ status: 'checking', user: null, notice: '' });
+    setCheckKey((k) => k + 1);
   }
 
-  const onUpdate = (id, patch) =>
-    runRowAction(
-      id,
-      () => updateTodo(id, patch),
-      (saved) => setTodos((ts) => ts.map((t) => (t.id === id ? saved : t))),
-    );
-
-  const onDelete = (id) =>
-    runRowAction(
-      id,
-      () => deleteTodo(id),
-      () => {
-        setTodos((ts) => ts.filter((t) => t.id !== id));
-        newTodoRef.current?.focus(); // the focused row is gone; go back to the main input
-      },
-    );
-
-  async function onAdd(title) {
-    setNotice(null);
-    const created = await createTodo(title);
-    setTodos((ts) => [created, ...ts]);
-  }
-
-  const visible = todos.filter((t) => filter === 'all' || (filter === 'active') !== t.completed);
-  const emptyText = {
-    all: 'Nothing to do yet — add your first todo.',
-    active: 'No active todos.',
-    completed: 'No completed todos yet.',
-  }[filter];
-
-  // Loading, load-failed and empty states share one Empty panel on the card surface.
   const panel = (children) => (
     <Empty className="border border-border bg-card py-10">{children}</Empty>
   );
 
   let content;
-  if (status === 'loading') {
+  if (auth.status === 'checking') {
     content = panel(<EmptyDescription>Loading…</EmptyDescription>);
-  } else if (status === 'error') {
+  } else if (auth.status === 'unreachable') {
     content = panel(
       <>
-        <EmptyDescription>Couldn&apos;t load your todos.</EmptyDescription>
+        <EmptyDescription>Couldn&apos;t reach PyTodo.</EmptyDescription>
         <EmptyContent>
-          <Button variant="outline" className="h-10 px-4" onClick={reload}>
+          <Button variant="outline" className="h-10 px-4" onClick={retry}>
             Try again
           </Button>
         </EmptyContent>
       </>,
     );
-  } else if (visible.length === 0) {
-    content = panel(<EmptyDescription>{emptyText}</EmptyDescription>);
+  } else if (auth.status === 'anonymous') {
+    content = <AuthScreen onLogIn={onLogIn} onSignUp={onSignUp} notice={auth.notice} />;
   } else {
     content = (
-      <Card className="gap-0 py-0">
-        <ul>
-          {visible.map((t) => (
-            <TodoItem
-              key={t.id}
-              todo={t}
-              pending={pendingIds.has(t.id)}
-              error={rowErrors.get(t.id)}
-              onUpdate={onUpdate}
-              onDelete={onDelete}
-            />
-          ))}
-        </ul>
-      </Card>
+      <>
+        <AccountBar user={auth.user} onLogOut={onLogOut} />
+        <TodoScreen onSessionEnded={onSessionEnded} />
+      </>
     );
   }
 
   return (
     <main className="mx-auto max-w-160 px-4 pt-12 pb-16 max-[480px]:pt-6">
       <h1 className="mb-6 text-[1.75rem] font-bold tracking-tight">PyTodo</h1>
-      <NewTodoForm onAdd={onAdd} disabled={status !== 'ready'} inputRef={newTodoRef} />
-      {status === 'ready' && (
-        <FilterBar
-          remaining={todos.filter((t) => !t.completed).length}
-          filter={filter}
-          onFilter={setFilter}
-        />
-      )}
-      {notice && <Alert className="mb-2">{notice}</Alert>}
       {content}
     </main>
   );

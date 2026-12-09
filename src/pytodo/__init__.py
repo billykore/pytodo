@@ -1,4 +1,4 @@
-"""PyTodo: a personal todo list REST API."""
+"""PyTodo: a todo list REST API with accounts, plus the web app that uses it."""
 
 
 def main() -> None:

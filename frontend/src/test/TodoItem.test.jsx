@@ -5,16 +5,20 @@ import App from '../App.jsx';
 import { stubFetch, todo } from './setup.js';
 
 const ok = (body, status = 200) => ({ status, body });
+const ANA = { id: 1, name: 'Ana', email: 'ana@example.com', created_at: '2026-12-08T09:00:00+07:00' };
 
+/** Render logged in: `/auth/me` answers first, then `responses` serve the todo requests. */
 async function renderApp(...responses) {
-  const fetch = stubFetch(...responses);
+  const fetch = stubFetch(ok(ANA), ...responses);
   const user = userEvent.setup();
   render(<App />);
   await screen.findByRole('list');
   return { fetch, user };
 }
 
-const bodyOf = (fetch, n) => JSON.parse(fetch.mock.calls[n][1].body);
+/** Fetch calls after the initial `/auth/me` check, i.e. the todo requests. */
+const calls = (fetch) => fetch.mock.calls.slice(1);
+const bodyOf = (fetch, n) => JSON.parse(calls(fetch)[n][1].body);
 const titleBox = () => screen.getByRole('textbox', { name: 'Title' });
 const descBox = () => screen.getByRole('textbox', { name: 'Description' });
 const button = (name) => screen.getByRole('button', { name });
@@ -62,7 +66,7 @@ describe('US3 — edit a todo', () => {
     await user.click(button('Edit “Buy milk”'));
     await user.type(descBox(), 'Semi-skimmed{Control>}{Enter}{/Control}');
     expect(await screen.findByText('Semi-skimmed')).toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(calls(fetch)).toHaveLength(2);
   });
 
   it.each([
@@ -76,7 +80,7 @@ describe('US3 — edit a todo', () => {
     await cancel(user);
     expect(screen.getByText('Buy milk')).toBeInTheDocument();
     expect(screen.getByText('keep')).toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(calls(fetch)).toHaveLength(1);
 
     await user.click(button('Edit “Buy milk”'));
     expect(titleBox()).toHaveValue('Buy milk');
@@ -97,7 +101,7 @@ describe('US3 — edit a todo', () => {
     await user.click(button('Save'));
     expect(screen.getByRole('alert')).toHaveTextContent(message);
     expect(titleBox()).toHaveValue(title);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(calls(fetch)).toHaveLength(1);
   });
 
   it('stays in edit mode with the text kept when saving fails', async () => {
@@ -139,7 +143,7 @@ describe('US4 — delete a todo', () => {
     await cancel(user);
     expect(screen.queryByText('Delete?')).not.toBeInTheDocument();
     expect(button('Delete “Buy milk”')).toHaveFocus();
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(calls(fetch)).toHaveLength(1);
   });
 
   it('deletes on Yes and moves focus to the new todo input', async () => {
@@ -150,7 +154,7 @@ describe('US4 — delete a todo', () => {
     await user.click(button('Delete “Buy milk”'));
     await user.click(button('Yes, delete'));
     await waitFor(() => expect(screen.queryByText('Buy milk')).not.toBeInTheDocument());
-    expect(fetch.mock.calls[1]).toEqual(['/todos/1', expect.objectContaining({ method: 'DELETE' })]);
+    expect(calls(fetch)[1]).toEqual(['/todos/1', expect.objectContaining({ method: 'DELETE' })]);
     expect(listed()).toEqual([expect.stringContaining('Call mom')]);
     expect(screen.getByRole('textbox', { name: 'New todo' })).toHaveFocus();
   });
@@ -189,6 +193,6 @@ describe('Checkbox hit area (FR-007)', () => {
     await user.keyboard(' ');
     await waitFor(() => expect(box()).not.toBeChecked());
     expect(bodyOf(fetch, 2)).toEqual({ completed: false });
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(calls(fetch)).toHaveLength(3);
   });
 });

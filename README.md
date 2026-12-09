@@ -1,8 +1,23 @@
 # PyTodo
 
-A personal todo list: a REST API (FastAPI + SQLAlchemy + SQLite, hexagonal architecture)
-and a React web app served by the same process. No login in this phase: all todos belong to a single user. Times are in
-Asia/Jakarta (UTC+07:00).
+A todo list with accounts: a REST API (FastAPI + SQLAlchemy + SQLite, hexagonal architecture)
+and a React web app served by the same process. Each user signs up with a name, email and
+password and sees only their own todos. Times are in Asia/Jakarta (UTC+07:00).
+
+## Accounts
+
+- Anyone who can open the app can **sign up** (name, email, password of 8–128 characters).
+  Emails are unique, compared case-insensitively.
+- **Log in** with email and password. A login lasts until it goes unused for 7 days; every
+  use resets the 7 days. Logging out ends only that device's session.
+- Sessions are an HttpOnly `pytodo_session` cookie. Passwords are stored only as scrypt hashes.
+- Repeated failed logins are not limited in this phase.
+
+### Upgrading from a version without accounts
+
+Back up first: `cp pytodo.db pytodo.db.bak`. On start, the app adds an owner column to the
+existing `todos` table. Existing todos are kept but hidden until the **first account is
+created**; that account receives all of them. Later accounts start with an empty list.
 
 ## Run
 
@@ -25,7 +40,7 @@ cd frontend && npm install
 npm run build              # writes src/pytodo/adapters/web/static/ (git-ignored)
 cd .. && uv run pytodo     # UI at http://127.0.0.1:8000/
 
-# Development with hot reload (run the API too; /todos is proxied to :8000)
+# Development with hot reload (run the API too; /todos and /auth are proxied to :8000)
 npm run dev                # http://localhost:5173
 ```
 
@@ -51,11 +66,17 @@ as the constitution requires (Principle V).
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/todos` | List todos, newest first |
+| POST | `/auth/signup` | Create an account and log it in |
+| POST | `/auth/login` | Log in (sets the session cookie) |
+| POST | `/auth/logout` | Log out this device |
+| GET | `/auth/me` | The logged-in user |
+| GET | `/todos` | List your todos, newest first |
 | POST | `/todos` | Create a todo |
-| GET | `/todos/{id}` | Get one todo |
+| GET | `/todos/{id}` | Get one of your todos |
 | PATCH | `/todos/{id}` | Update title, description and/or completed |
-| DELETE | `/todos/{id}` | Delete a todo |
+| DELETE | `/todos/{id}` | Delete one of your todos |
+
+Every `/todos` operation needs a session (401 otherwise). Another user's todo answers 404.
 
 ## Test
 
@@ -78,11 +99,12 @@ uv run ruff format .         # format
 
 ```text
 src/pytodo/
-├── domain/        # Todo entity and rules (no frameworks)
-├── application/   # use cases (TodoService) and ports (TodoRepository)
-├── adapters/      # http (router, handlers, schemas) and persistence (SQLAlchemy)
+├── domain/        # Todo, User and Session entities and rules (no frameworks)
+├── application/   # use cases (TodoService, AccountService, AuthService) and ports
+├── adapters/      # http (routers, handlers, schemas, session cookie), persistence
+│                  # (SQLAlchemy, schema upgrade) and security (scrypt hasher)
 └── app.py         # composition root
 ```
 
-See `.specify/memory/constitution.md` for the project rules and `specs/001-todo-crud/` for the
-spec, plan, and contract.
+See `.specify/memory/constitution.md` for the project rules, and `specs/` for each feature's
+spec, plan and contracts (`specs/004-user-login/` for accounts).

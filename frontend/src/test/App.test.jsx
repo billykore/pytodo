@@ -7,17 +7,23 @@ import { deferred, stubFetch, todo } from './setup.js';
 // Fixtures use unique titles so role + name queries stay unambiguous (ui-contract.md).
 
 const ok = (body, status = 200) => ({ status, body });
+const ANA = { id: 1, name: 'Ana', email: 'ana@example.com', created_at: '2026-12-08T09:00:00+07:00' };
 
+/** Render logged in: `/auth/me` answers first, then `responses` serve the todo requests. */
 async function renderApp(...responses) {
-  const fetch = stubFetch(...responses);
+  const fetch = stubFetch(ok(ANA), ...responses);
   const user = userEvent.setup();
   render(<App />);
+  await screen.findByRole('textbox', { name: 'New todo' });
   return { fetch, user };
 }
 
+/** Fetch calls after the initial `/auth/me` check, i.e. the todo requests. */
+const calls = (fetch) => fetch.mock.calls.slice(1);
+
 const input = () => screen.getByRole('textbox', { name: 'New todo' });
 const rows = () => within(screen.getByRole('list')).getAllByRole('listitem');
-const bodyOf = (fetch, n) => JSON.parse(fetch.mock.calls[n][1].body);
+const bodyOf = (fetch, n) => JSON.parse(calls(fetch)[n][1].body);
 
 describe('US1 — add and see todos', () => {
   it('shows loading, then a friendly empty state with the input focused', async () => {
@@ -28,7 +34,7 @@ describe('US1 — add and see todos', () => {
     await user.type(input(), 'Early');
     expect(input()).toHaveValue('Early');
     await user.keyboard('{Enter}');
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(calls(fetch)).toHaveLength(1);
 
     list.resolve(ok([]));
     expect(await screen.findByText('Nothing to do yet — add your first todo.')).toBeInTheDocument();
@@ -81,7 +87,7 @@ describe('US1 — add and see todos', () => {
     await user.keyboard('{Enter}');
     expect(screen.getByRole('alert')).toHaveTextContent('Title can be at most 200 characters.');
     expect(input()).toHaveValue('x'.repeat(201));
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(calls(fetch)).toHaveLength(1);
   });
 
   it('keeps the typed text when saving fails', async () => {
@@ -104,7 +110,7 @@ describe('US1 — add and see todos', () => {
     post.resolve(ok(todo(1, 'Buy milk'), 201));
 
     await screen.findByText('Buy milk');
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(calls(fetch)).toHaveLength(2);
     expect(rows()).toHaveLength(1);
   });
 
@@ -148,7 +154,7 @@ describe('US2 — mark done or not done', () => {
 
     await user.click(box('Buy milk'));
     await waitFor(() => expect(box('Buy milk')).toBeChecked());
-    expect(fetch.mock.calls[1][0]).toBe('/todos/1');
+    expect(calls(fetch)[1][0]).toBe('/todos/1');
     expect(bodyOf(fetch, 1)).toEqual({ completed: true });
     expect(screen.getByText('1 item left')).toBeInTheDocument();
     expect(rows()[1]).toHaveAttribute('data-completed');
@@ -169,7 +175,7 @@ describe('US2 — mark done or not done', () => {
     expect(box('Buy milk')).toHaveAttribute('aria-disabled', 'true');
     expect(box('Buy milk')).not.toBeChecked();
     await user.click(box('Buy milk'));
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(calls(fetch)).toHaveLength(2);
 
     patch.resolve(ok(todo(1, 'Buy milk', { completed: true })));
     await waitFor(() => expect(box('Buy milk')).toBeChecked());
@@ -251,5 +257,75 @@ describe('US5 — filter the list', () => {
     expect(screen.queryByText('Call mom')).not.toBeInTheDocument();
     await user.click(filter('All'));
     expect(titles()).toEqual(['Call mom', 'Buy milk']);
+  });
+});
+
+describe('004 — logging in', () => {
+  const unauthorized = { status: 401, body: { detail: 'Not authenticated' } };
+
+  it('shows the Log in card, and no list, when nobody is logged in', async () => {
+    stubFetch(unauthorized);
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'New todo' })).not.toBeInTheDocument();
+  });
+
+  it('logs in, loads the list fresh and focuses the New todo input', async () => {
+    const fetch = stubFetch(unauthorized, ok(ANA), ok([todo(1, 'Buy milk')]));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(await screen.findByLabelText('Email'), 'ana@example.com');
+    await user.type(screen.getByLabelText('Password'), 'correct horse{Enter}');
+    expect(await screen.findByText('Buy milk')).toBeInTheDocument();
+    expect(fetch.mock.calls[1][0]).toBe('/auth/login');
+    expect(fetch.mock.calls[2][0]).toBe('/todos');
+    await waitFor(() => expect(input()).toHaveFocus());
+  });
+
+  it('goes back to Log in with "Please log in again." when a todo request gets 401', async () => {
+    const { user } = await renderApp(ok([todo(1, 'Buy milk')]), unauthorized);
+    await screen.findByText('Buy milk');
+    await user.click(screen.getByRole('checkbox', { name: 'Buy milk' }));
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Please log in again.');
+    expect(screen.queryByText('Buy milk')).not.toBeInTheDocument();
+  });
+
+  it('goes back to Log in when the list load gets 401', async () => {
+    stubFetch(ok(ANA), unauthorized);
+    render(<App />);
+    expect(await screen.findByText('Please log in again.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Log in' })).toBeInTheDocument();
+  });
+
+  it('offers "Try again" when the server cannot be reached', async () => {
+    stubFetch('network', ok(ANA), ok([]));
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText("Couldn't reach PyTodo.")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/Nothing to do yet/)).toBeInTheDocument();
+  });
+});
+
+describe('004 — logging out', () => {
+  it('shows the user name in the account bar', async () => {
+    await renderApp(ok([]));
+    expect(screen.getByText('Signed in as', { exact: false })).toHaveTextContent('Signed in as Ana');
+    expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['succeeds', { status: 204 }],
+    ['fails', 'network'],
+  ])('logs out when the request %s, with Email focused and no todos left', async (_, answer) => {
+    const { fetch, user } = await renderApp(ok([todo(1, 'Buy milk')]), answer);
+    await screen.findByText('Buy milk');
+    await user.click(screen.getByRole('button', { name: 'Log out' }));
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus());
+    expect(screen.queryByText('Buy milk')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(calls(fetch)[1][0]).toBe('/auth/logout');
   });
 });

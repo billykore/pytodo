@@ -1,11 +1,21 @@
 """URL table for the todo endpoints and their OpenAPI metadata (inbound adapter)."""
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Depends, Response
 
-from pytodo.adapters.http.handlers import TodoHandler
+from pytodo.adapters.http.auth import current_user
 from pytodo.adapters.http.schemas import ErrorResponse, TodoResponse, ValidationErrorResponse
+from pytodo.adapters.http.todo_handlers import TodoHandler
 
-_NOT_FOUND = {"model": ErrorResponse, "description": "No todo with this identifier exists."}
+_NOT_FOUND = {
+    "model": ErrorResponse,
+    "description": "No todo with this identifier exists for the current user.",
+}
+
+_NOT_AUTHENTICATED = {
+    "model": ErrorResponse,
+    "description": "No valid session (missing, unknown, expired or logged out).",
+}
+
 _INVALID = {
     "model": ValidationErrorResponse,
     "description": "The request is invalid; each item names the field and the problem.",
@@ -13,7 +23,11 @@ _INVALID = {
 
 
 def create_router(handler: TodoHandler) -> APIRouter:
-    """Build the ``/todos`` router.
+    """Build the ``/todos`` router. Every operation requires a session.
+
+    The router-level ``current_user`` dependency guarantees the 401 and the security scheme
+    on every operation; handlers also receive the user through ``CurrentUser`` (FastAPI
+    resolves it once per request).
 
     Args:
         handler: Object whose methods serve the endpoints.
@@ -21,14 +35,19 @@ def create_router(handler: TodoHandler) -> APIRouter:
     Returns:
         A router with the five todo operations registered.
     """
-    router = APIRouter(prefix="/todos", tags=["todos"])
+    router = APIRouter(
+        prefix="/todos",
+        tags=["todos"],
+        dependencies=[Depends(current_user)],
+        responses={401: _NOT_AUTHENTICATED},
+    )
     router.add_api_route(
         "",
         handler.list_todos,
         methods=["GET"],
         operation_id="list_todos",
         summary="List todos",
-        description="Return every todo, newest first.",
+        description="Return the current user's todos, newest first.",
         response_model=list[TodoResponse],
     )
     router.add_api_route(
@@ -37,7 +56,7 @@ def create_router(handler: TodoHandler) -> APIRouter:
         methods=["POST"],
         operation_id="create_todo",
         summary="Create a todo",
-        description="Create a new, not-completed todo.",
+        description="Create a new, not-completed todo owned by the current user.",
         response_model=TodoResponse,
         status_code=201,
         responses={422: _INVALID},
@@ -48,7 +67,7 @@ def create_router(handler: TodoHandler) -> APIRouter:
         methods=["GET"],
         operation_id="get_todo",
         summary="Get a todo",
-        description="Return a single todo by its identifier.",
+        description="Return one of the current user's todos by its identifier.",
         response_model=TodoResponse,
         responses={404: _NOT_FOUND, 422: _INVALID},
     )
@@ -71,7 +90,7 @@ def create_router(handler: TodoHandler) -> APIRouter:
         methods=["DELETE"],
         operation_id="delete_todo",
         summary="Delete a todo",
-        description="Permanently delete a todo.",
+        description="Permanently delete one of the current user's todos.",
         status_code=204,
         response_class=Response,
         responses={404: _NOT_FOUND, 422: _INVALID},

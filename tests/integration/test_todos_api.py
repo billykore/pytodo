@@ -5,21 +5,21 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from pytodo.adapters.persistence.sqlalchemy_repository import SqlAlchemyTodoRepository
+from pytodo.adapters.persistence.todo_repository import SqlAlchemyTodoRepository
 from pytodo.app import create_app
 from pytodo.domain.todo import Todo
 
 
-@pytest.fixture
-def db_url(tmp_path) -> str:
-    return f"sqlite:///{tmp_path / 'test.db'}"
+@pytest.fixture(autouse=True)
+def logged_in(client, make_user):
+    user = make_user()
+    log_in(client)
+    return user
 
 
-@pytest.fixture
-def client(db_url, tmp_path):
-    # No web app: results must not depend on whether the frontend has been built.
-    with TestClient(create_app(db_url, web_dir=tmp_path / "no-web")) as c:
-        yield c
+def log_in(client):
+    r = client.post("/auth/login", json={"email": "ana@example.com", "password": "correct horse"})
+    assert r.status_code == 200
 
 
 def make(client, title="Buy milk", **extra):
@@ -76,10 +76,12 @@ def test_description_too_long_422(client):
     assert r.status_code == 422 and r.json()["detail"][0]["loc"][-1] == "description"
 
 
-def test_persists_across_restart(db_url):
-    with TestClient(create_app(db_url)) as c1:
+def test_persists_across_restart(db_url, hasher):
+    with TestClient(create_app(db_url, password_hasher=hasher)) as c1:
+        log_in(c1)
         make(c1, "keep me")
-    with TestClient(create_app(db_url)) as c2:
+    with TestClient(create_app(db_url, password_hasher=hasher)) as c2:
+        log_in(c2)
         assert [t["title"] for t in c2.get("/todos").json()] == ["keep me"]
 
 
@@ -98,16 +100,16 @@ def test_domain_validation_error_uses_validation_shape(client):
     assert r.json() == {"detail": [{"loc": ["body", "title"], "msg": "bad", "type": "value_error"}]}
 
 
-def test_list_of_1000_is_fast(db_url):
+def test_list_of_1000_is_fast(db_url, app, logged_in):
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
 
-    app = create_app(db_url)
     engine = create_engine(db_url)
     repo = SqlAlchemyTodoRepository(sessionmaker(engine, expire_on_commit=False))
     for i in range(1000):
-        repo.add(Todo.create(f"todo {i}"))
+        repo.add(Todo.create(logged_in.id, f"todo {i}"))
     with TestClient(app) as c:
+        log_in(c)
         start = time.perf_counter()
         r = c.get("/todos")
         elapsed = time.perf_counter() - start
@@ -168,3 +170,70 @@ def test_delete_then_404(client):
     assert client.get("/todos/1").status_code == 404
     assert [t["title"] for t in client.get("/todos").json()] == ["b"]
     assert client.delete("/todos/1").status_code == 404
+
+
+# --- 004 US1: a session is required ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("get", "/todos"),
+        ("post", "/todos"),
+        ("get", "/todos/1"),
+        ("patch", "/todos/1"),
+        ("delete", "/todos/1"),
+    ],
+)
+def test_requires_session(app, method, path):
+    with TestClient(app) as anonymous:
+        kwargs = {"json": {"title": "x"}} if method in ("post", "patch") else {}
+        r = getattr(anonymous, method)(path, **kwargs)
+    assert r.status_code == 401 and r.json() == {"detail": "Not authenticated"}
+
+
+def test_ended_session_is_refused_and_cookie_cleared(client, db_url):
+    from sqlalchemy import create_engine, text
+
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM sessions"))
+    engine.dispose()
+    r = client.get("/todos")
+    assert r.status_code == 401
+    assert "pytodo_session=" in r.headers["set-cookie"]
+    assert "Max-Age=0" in r.headers["set-cookie"]
+
+
+# --- 004 US4: each user sees only their own todos -------------------------------------
+
+
+@pytest.fixture
+def bo(app):
+    with TestClient(app) as c:
+        r = c.post(
+            "/auth/signup",
+            json={"name": "Bo", "email": "bo@example.com", "password": "12345678"},
+        )
+        assert r.status_code == 201
+        yield c
+
+
+def test_other_user_cannot_see_or_change_a_todo(client, bo):
+    todo_id = make(client, "Pay rent").json()["id"]
+    assert bo.get("/todos").json() == []
+    for r in (
+        bo.get(f"/todos/{todo_id}"),
+        bo.patch(f"/todos/{todo_id}", json={"title": "hijacked"}),
+        bo.delete(f"/todos/{todo_id}"),
+    ):
+        assert r.status_code == 404
+        assert r.json() == {"detail": f"Todo {todo_id} not found"}
+    assert client.get(f"/todos/{todo_id}").json()["title"] == "Pay rent"
+
+
+def test_new_todo_belongs_to_its_creator(client, bo):
+    created = make(bo, "Bo's todo").json()
+    assert "owner_id" not in created
+    assert [t["title"] for t in bo.get("/todos").json()] == ["Bo's todo"]
+    assert client.get("/todos").json() == []
