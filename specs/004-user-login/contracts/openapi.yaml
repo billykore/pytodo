@@ -1,0 +1,284 @@
+openapi: 3.1.0
+info:
+  title: PyTodo API
+  version: 0.2.0
+  description: >
+    Todo list REST API with accounts. Sign up or log in under /auth; the server then sets an
+    HttpOnly `pytodo_session` cookie that authenticates every /todos request. Each user sees
+    only their own todos. Times are in Asia/Jakarta (UTC+07:00). Every /auth and /todos
+    response carries `Cache-Control: no-store`.
+
+    This file lists the new /auth operations in full. The /todos operations keep their
+    paths, bodies and responses from
+    specs/001-todo-crud/contracts/openapi.yaml; the only changes are the
+    `sessionCookie` security requirement, a new 401 response, and owner scoping
+    (another user's todo is answered with the usual 404).
+tags:
+  - name: auth
+    description: Create an account, log in and out, and read the current user.
+  - name: todos
+    description: Create, read, update and delete your own todos.
+security: []
+paths:
+  /auth/signup:
+    post:
+      tags: [auth]
+      operationId: sign_up
+      summary: Create an account
+      description: >
+        Create an account and log it in. Anyone may sign up. The email is trimmed,
+        lowercased and must not already be registered. The first account whose sign-up
+        completes also receives every todo that existed before accounts were introduced.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignUpRequest" }
+            example: { name: "Ana", email: "ana@example.com", password: "correct horse" }
+      responses:
+        "201":
+          description: Account created; the session cookie is set.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetSessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "409":
+          description: An account with this email already exists.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { detail: "An account with this email already exists" }
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: log_in
+      summary: Log in
+      description: >
+        Log in with email and password and start a new session on this device. Other
+        sessions of the same user are unaffected. The same 401 is returned for an unknown
+        email and for a wrong password.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+            example: { email: "ana@example.com", password: "correct horse" }
+      responses:
+        "200":
+          description: Logged in; the session cookie is set.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetSessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401":
+          description: Email or password is incorrect.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { detail: "Email or password is incorrect" }
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: log_out
+      summary: Log out
+      description: >
+        End this device's session and clear the cookie. Sessions on other devices stay
+        active. Succeeds even when there is no valid session.
+      responses:
+        "204":
+          description: Logged out; the cookie is cleared (`Max-Age=0`).
+  /auth/me:
+    get:
+      tags: [auth]
+      operationId: get_current_user
+      summary: Get the current user
+      description: Return the logged-in user and extend the session by 7 days.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The logged-in user; the cookie is sent again with a fresh Max-Age.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SetSessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401":
+          $ref: "#/components/responses/NotAuthenticated"
+  /todos:
+    get:
+      tags: [todos]
+      operationId: list_todos
+      summary: List todos
+      description: Return the current user's todos, newest first.
+      security:
+        - sessionCookie: []
+      responses:
+        "200": { description: "Unchanged from feature 001 (array of Todo)." }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+    post:
+      tags: [todos]
+      operationId: create_todo
+      summary: Create a todo
+      description: Create a new, not-completed todo owned by the current user.
+      security:
+        - sessionCookie: []
+      responses:
+        "201": { description: "Unchanged from feature 001." }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /todos/{todo_id}:
+    parameters:
+      - name: todo_id
+        in: path
+        required: true
+        description: Identifier of the todo.
+        schema: { type: integer, minimum: 1 }
+    get:
+      tags: [todos]
+      operationId: get_todo
+      summary: Get a todo
+      description: Return one of the current user's todos. Another user's todo is 404.
+      security:
+        - sessionCookie: []
+      responses:
+        "200": { description: "Unchanged from feature 001." }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+        "404": { description: "Unchanged from feature 001; also for another user's todo." }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    patch:
+      tags: [todos]
+      operationId: update_todo
+      summary: Update a todo
+      description: Partially update one of the current user's todos. Another user's todo is 404.
+      security:
+        - sessionCookie: []
+      responses:
+        "200": { description: "Unchanged from feature 001." }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+        "404": { description: "Unchanged from feature 001; also for another user's todo." }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [todos]
+      operationId: delete_todo
+      summary: Delete a todo
+      description: Permanently delete one of the current user's todos. Another user's todo is 404.
+      security:
+        - sessionCookie: []
+      responses:
+        "204": { description: "Unchanged from feature 001." }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+        "404": { description: "Unchanged from feature 001; also for another user's todo." }
+        "422": { $ref: "#/components/responses/ValidationError" }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: pytodo_session
+      description: >
+        Opaque session token set by /auth/signup and /auth/login. HttpOnly, SameSite=Lax,
+        Path=/, Max-Age=604800 (7 days, renewed on every authenticated request); Secure when
+        served over HTTPS.
+  headers:
+    SetSessionCookie:
+      description: "`pytodo_session=<token>; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800` (plus `Secure` over HTTPS)."
+      schema: { type: string }
+  schemas:
+    SignUpRequest:
+      type: object
+      additionalProperties: false
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Display name; surrounding whitespace is trimmed.
+          examples: ["Ana"]
+        email:
+          type: string
+          maxLength: 254
+          description: >
+            Trimmed and lowercased. Must contain exactly one "@", a non-empty part before it,
+            and a domain with a "." not at either end; no spaces.
+          examples: ["ana@example.com"]
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: Used exactly as typed (not trimmed).
+          examples: ["correct horse"]
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          minLength: 1
+          maxLength: 254
+          description: Trimmed and compared case-insensitively.
+          examples: ["ana@example.com"]
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+          examples: ["correct horse"]
+    User:
+      type: object
+      required: [id, name, email, created_at]
+      properties:
+        id: { type: integer, examples: [1] }
+        name: { type: string, examples: ["Ana"] }
+        email: { type: string, description: Lowercased., examples: ["ana@example.com"] }
+        created_at:
+          type: string
+          format: date-time
+          description: Account creation time in Asia/Jakarta time (UTC+07:00).
+          examples: ["2026-12-08T16:30:00+07:00"]
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail: { type: string }
+    ValidationErrorItem:
+      type: object
+      required: [loc, msg, type]
+      properties:
+        loc:
+          type: array
+          items: { oneOf: [{ type: string }, { type: integer }] }
+          examples: [["body", "email"]]
+        msg: { type: string, examples: ["Enter a valid email address"] }
+        type:
+          type: string
+          description: >
+            Pydantic's error type (e.g. string_too_short, string_too_long, missing) or, for
+            rules checked by the domain, one of: name_required, name_too_long,
+            email_invalid, email_too_long, password_too_short, password_too_long.
+          examples: ["email_invalid"]
+  responses:
+    ValidationError:
+      description: The request is invalid; each item names the field and the problem.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [detail]
+            properties:
+              detail:
+                type: array
+                items: { $ref: "#/components/schemas/ValidationErrorItem" }
+    NotAuthenticated:
+      description: No valid session (missing, unknown, expired or logged out).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: "Not authenticated" }

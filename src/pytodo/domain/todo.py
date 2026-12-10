@@ -81,6 +81,8 @@ class Todo:
         completed: Whether the todo is done.
         created_at: Creation time (Asia/Jakarta), immutable.
         updated_at: Time of the last change (Asia/Jakarta).
+        owner_id: The user the todo belongs to. ``None`` only for todos created before
+            accounts existed and not yet claimed by the first sign-up.
     """
 
     id: int | None
@@ -89,12 +91,14 @@ class Todo:
     completed: bool
     created_at: datetime
     updated_at: datetime
+    owner_id: int | None = None
 
     @classmethod
-    def create(cls, title: str, description: str | None = None) -> Todo:
+    def create(cls, owner_id: int, title: str, description: str | None = None) -> Todo:
         """Build a new, not-completed todo after validating its fields.
 
         Args:
+            owner_id: The user the todo belongs to.
             title: Raw title; it is trimmed.
             description: Optional description.
 
@@ -112,6 +116,7 @@ class Todo:
             completed=False,
             created_at=created,
             updated_at=created,
+            owner_id=owner_id,
         )
 
     def update(

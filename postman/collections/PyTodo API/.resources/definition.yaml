@@ -1,0 +1,7 @@
+$kind: collection
+description: |-
+  Todo CRUD API. Start it with `uv run pytodo`, then run the whole collection in order:
+  "Create todo" stores todoId for the requests that follow.
+variables:
+  baseUrl: http://127.0.0.1:8000
+  todoId: ""
